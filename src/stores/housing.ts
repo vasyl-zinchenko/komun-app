@@ -38,6 +38,9 @@ function createMonth(
   return {
     month,
     rentCents,
+    myRentShareCents: undefined,
+    myUtilityShareCents: undefined,
+    reportedUtilityTotalCents: undefined,
     entries: categories.map((category) => {
       const old = previous?.entries.find((entry) => entry.categoryId === category.id)
       const base: UtilityEntry = {
@@ -131,6 +134,18 @@ export const useHousingStore = defineStore('housing', () => {
     ensureMonth(month).rentCents = cents
   }
 
+  const setMyRentShare = (month: string, cents: number) => {
+    ensureMonth(month).myRentShareCents = cents
+  }
+
+  const setMyUtilityShare = (month: string, cents: number) => {
+    ensureMonth(month).myUtilityShareCents = cents
+  }
+
+  const setReportedUtilityTotal = (month: string, cents: number) => {
+    ensureMonth(month).reportedUtilityTotalCents = cents
+  }
+
   const addCategory = (category: UtilityCategory) => {
     data.value.settings.categories.push(category)
     data.value.months.forEach((month) => {
@@ -176,6 +191,9 @@ export const useHousingStore = defineStore('housing', () => {
     savePayment,
     deletePayment,
     setRent,
+    setMyRentShare,
+    setMyUtilityShare,
+    setReportedUtilityTotal,
     addCategory,
     deleteCategory,
     replaceData,

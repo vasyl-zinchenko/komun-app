@@ -1,27 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import Card from 'primevue/card'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
-import Select from 'primevue/select'
 import { useConfirm } from 'primevue/useconfirm'
 import { useHousingStore } from '../stores/housing'
 import type { UtilityEntry } from '../types'
 import { uah, centsToInput, inputToCents } from '../utils/money'
-import { monthLabel } from '../utils/date'
 import { entryAmount, recalculateEntry } from '../services/calculations'
 
 const store = useHousingStore()
 const confirm = useConfirm()
-const monthOptions = computed(() =>
-  store.monthsSorted.map((month) => ({ label: monthLabel(month.month), value: month.month })),
-)
 const month = computed(() => store.selected)
 const dialog = ref(false)
-const editing = ref<UtilityEntry | null>(null)
 const form = ref<UtilityEntry>({
   id: '', categoryId: '', previousReading: null, currentReading: null,
   tariffCents: 0, calculatedAmountCents: 0, manualAmountCents: null,
@@ -32,10 +25,17 @@ const categoryName = (categoryId: string) =>
   store.data.settings.categories.find((category) => category.id === categoryId)?.name ?? 'Категорія'
 
 const openEdit = (entry: UtilityEntry) => {
-  editing.value = entry
   form.value = { ...entry }
   dialog.value = true
 }
+
+const isMeter = (categoryId: string) =>
+  store.data.settings.categories.find((category) => category.id === categoryId)?.type === 'meter'
+
+const consumption = (entry: UtilityEntry) =>
+  entry.previousReading !== null && entry.currentReading !== null
+    ? Math.max(0, entry.currentReading - entry.previousReading)
+    : null
 
 const save = () => {
   if (!month.value) return
@@ -64,54 +64,40 @@ const remove = (entry: UtilityEntry) => {
 </script>
 
 <template>
-  <div class="page">
-    <header class="page-header">
-      <div><p class="eyebrow">РАХУНКИ ТА ПОКАЗНИКИ</p><h1>Комунальні витрати</h1></div>
-      <Select
-        :model-value="store.selectedMonth"
-        :options="monthOptions"
-        option-label="label"
-        option-value="value"
-        @update:model-value="store.setSelectedMonth"
-        class="month-select"
-      />
-    </header>
-
-    <Card v-if="month">
-      <template #content>
+  <div>
+    <div v-if="month">
         <div class="responsive-table">
           <table>
-            <thead><tr><th>Категорія</th><th>Показники</th><th>Тариф</th><th>Сума</th><th>Дії</th></tr></thead>
+            <thead><tr><th>Категорія</th><th>Показники</th><th>Споживання</th><th>Тариф</th><th>Сума</th><th>Дії</th></tr></thead>
             <tbody>
               <tr v-for="entry in month.entries" :key="entry.id">
                 <td><strong>{{ categoryName(entry.categoryId) }}</strong></td>
-                <td v-if="store.data.settings.categories.find(c => c.id === entry.categoryId)?.type === 'meter'">
+                <td v-if="isMeter(entry.categoryId)">
                   {{ entry.previousReading ?? '—' }} → {{ entry.currentReading ?? '—' }}
                 </td>
                 <td v-else>Фіксований платіж</td>
+                <td>{{ consumption(entry) ?? '—' }}</td>
                 <td>{{ uah(entry.tariffCents) }}{{ entry.tariffCents ? ' / од.' : '' }}</td>
                 <td>
                   <strong>{{ uah(entryAmount(entry)) }}</strong>
                   <span v-if="entry.manualAmountCents !== null" class="manual-badge">ручна</span>
                 </td>
                 <td class="table-actions">
-                  <Button icon="pi pi-pencil" rounded text @click="openEdit(entry)" aria-label="Редагувати" />
+                  <Button icon="pi pi-pencil" rounded text @click="openEdit(entry)" :aria-label="`Редагувати ${categoryName(entry.categoryId)}`" />
                   <Button icon="pi pi-trash" rounded text severity="danger" @click="remove(entry)" aria-label="Видалити" />
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
-      </template>
-    </Card>
 
     <Dialog v-model:visible="dialog" modal header="Редагування витрати" :style="{ width: 'min(520px, 92vw)' }">
-      <div v-if="form" class="form-grid">
-        <label v-if="store.data.settings.categories.find(c => c.id === form.categoryId)?.type === 'meter'">
+      <div class="form-grid">
+        <label v-if="isMeter(form.categoryId)">
           Попередній показник
           <InputNumber v-model="form.previousReading" :use-grouping="false" fluid />
         </label>
-        <label v-if="store.data.settings.categories.find(c => c.id === form.categoryId)?.type === 'meter'">
+        <label v-if="isMeter(form.categoryId)">
           Поточний показник
           <InputNumber v-model="form.currentReading" :use-grouping="false" fluid />
         </label>
@@ -119,11 +105,11 @@ const remove = (entry: UtilityEntry) => {
           Тариф, ₴
           <InputNumber :model-value="centsToInput(form.tariffCents)" @update:model-value="form.tariffCents = inputToCents($event ?? 0)" mode="decimal" :min-fraction-digits="2" fluid />
         </label>
-        <label v-if="store.data.settings.categories.find(c => c.id === form.categoryId)?.type === 'fixed'">
+        <label v-if="!isMeter(form.categoryId)">
           Фіксована сума, ₴
           <InputNumber :model-value="form.manualAmountCents === null ? centsToInput(form.calculatedAmountCents) : centsToInput(form.manualAmountCents)" @update:model-value="form.manualAmountCents = inputToCents($event ?? 0)" mode="decimal" :min-fraction-digits="2" fluid />
         </label>
-        <label v-if="store.data.settings.categories.find(c => c.id === form.categoryId)?.type === 'meter'">
+        <label v-if="isMeter(form.categoryId)">
           Ручна сума, ₴ <small>(залиште порожньою для розрахунку)</small>
           <InputNumber :model-value="form.manualAmountCents === null ? null : centsToInput(form.manualAmountCents)" @update:model-value="form.manualAmountCents = $event == null ? null : inputToCents($event)" mode="decimal" :min-fraction-digits="2" fluid />
         </label>
@@ -141,5 +127,6 @@ const remove = (entry: UtilityEntry) => {
         <Button label="Зберегти" icon="pi pi-check" @click="save" />
       </template>
     </Dialog>
+    </div>
   </div>
 </template>
