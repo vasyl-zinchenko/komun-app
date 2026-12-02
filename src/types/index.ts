@@ -24,6 +24,7 @@ export interface Payment {
   id: string
   amountCents: number
   date: string
+  type: 'rent' | 'utility'
   category: string
   comment: string
 }
@@ -31,6 +32,9 @@ export interface Payment {
 export interface MonthRecord {
   month: string
   rentCents: number
+  myRentShareCents?: number
+  myUtilityShareCents?: number
+  reportedUtilityTotalCents?: number
   entries: UtilityEntry[]
   payments: Payment[]
 }

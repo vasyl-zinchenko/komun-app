@@ -58,7 +58,7 @@ a { color: inherit; text-decoration: none; }
 
 .p-card { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 2px 10px rgba(15,23,42,.025); color: var(--text); }
 .p-card .p-card-title { color: var(--text); font-size: 15px; }
-.metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.metrics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
 .metric-card .p-card-body, .metric-card .p-card-content { height: 100%; }
 .metric-card .p-card-content { display: grid; grid-template-columns: 48px 1fr; column-gap: 12px; align-items: center; padding: 10px 4px; }
 .metric-card p { grid-column: 2; margin: 0; color: var(--muted); font-size: 13px; }
@@ -86,24 +86,43 @@ tbody tr:last-child td { border-bottom: none; }
 .manual-badge { margin-left: 8px; color: #d97706; background: #fffbeb; border-radius: 10px; padding: 3px 7px; font-size: 11px; }
 .card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.form-grid label { display: flex; flex-direction: column; gap: 8px; color: var(--text); font-weight: 650; font-size: 13px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; min-width: 0; width: 100%; }
+.form-grid label { display: flex; flex-direction: column; gap: 8px; min-width: 0; width: 100%; color: var(--text); font-weight: 650; font-size: 13px; }
+.form-grid .p-inputnumber, .form-grid .p-inputtext, .form-grid .p-select, .form-grid .p-textarea { width: 100%; min-width: 0; max-width: 100%; }
+.settings-grid > .p-card { min-width: 0; }
+.settings-grid .p-card-body, .settings-grid .p-card-content { min-width: 0; max-width: 100%; }
 .form-grid label.full { grid-column: 1 / -1; }.form-grid small { color: var(--muted); font-weight: 400; }
 .form-grid.one-column { grid-template-columns: 1fr; }
 
 .payment-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
+.payment-summary-expanded .p-card-content { min-height: 105px; }
+.payment-summary small { color: var(--muted); }
+.payment-summary b { font-size: 12px; }
 .payment-summary .p-card-content { display: flex; flex-direction: column; gap: 7px; }.payment-summary span { color: var(--muted); font-size: 13px; }.payment-summary strong { font-size: 21px; }.status-paid { color: #10b981; }
 
 .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .settings-grid .wide-card { grid-column: 1 / -1; }
 .category-list { display: flex; flex-direction: column; }
-.category-row { min-height: 54px; display: grid; grid-template-columns: 14px 1fr 150px 44px; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+.category-row { min-height: 54px; display: grid; grid-template-columns: 14px minmax(100px, 1fr) minmax(140px, 200px) 44px; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
 .category-row:last-child { border: none; }.category-row span:nth-child(3) { color: var(--muted); font-size: 13px; }
+.category-tariff-list .category-row .p-inputnumber { min-width: 0; width: 100%; }
 .category-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
-.tariff-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 28px; }
-.tariff-row { min-height: 52px; display: grid; grid-template-columns: 1fr 170px; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.tariff-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; }
+.tariff-row { min-width: 0; min-height: 52px; display: grid; grid-template-columns: minmax(120px, 1fr) minmax(130px, 170px); align-items: center; gap: 12px; border-bottom: 1px solid var(--border); }
+.tariff-row > *, .tariff-row .p-inputnumber, .tariff-row .p-inputtext { min-width: 0; width: 100%; }
 .tariff-row > div { display: flex; align-items: center; gap: 9px; }.tariff-row > span { color: var(--muted); text-align: right; }
+.setting-total { min-height: 42px; display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); }
+.section-hint { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+.landlord-card { border-color: #f0c36d; background: linear-gradient(120deg, var(--surface) 30%, rgba(251,191,36,.07)); }
+.landlord-check { display: grid; grid-template-columns: minmax(220px, 1.2fr) repeat(2, minmax(160px, 1fr)); gap: 18px; align-items: end; }
+.landlord-check label { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 13px; font-weight: 650; }
+.landlord-check .p-inputnumber { min-width: 0; width: 100%; }
+.landlord-result { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-muted); }
+.landlord-result span { color: var(--muted); font-size: 12px; }
+.landlord-result strong { color: var(--text); font-size: 17px; }
+.landlord-result.match strong { color: #059669; }.landlord-result.mismatch strong { color: #dc2626; }
+.utility-entry-table .p-inputnumber { width: 100%; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 10px; }.import-button input { display: none; }
 
 @media (max-width: 1050px) {
@@ -126,8 +145,9 @@ tbody tr:last-child td { border-bottom: none; }
   .dashboard-grid, .stats-grid, .settings-grid { grid-template-columns: 1fr; }.settings-grid .wide-card { grid-column: auto; }
   .totals-grid { grid-template-columns: 1fr 1fr; }.totals-grid div { border-right: 1px solid var(--border); }.totals-grid div:nth-child(even) { border-right: none; }
   .payment-summary { grid-template-columns: 1fr; gap: 8px; }
-  .form-grid { grid-template-columns: 1fr; }.form-grid label.full { grid-column: auto; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }.form-grid label.full { grid-column: auto; }
   .tariff-list { grid-template-columns: 1fr; }.tariff-row { grid-template-columns: 1fr 145px; }
-  .category-row { grid-template-columns: 14px 1fr 110px 44px; }
+  .landlord-check { grid-template-columns: minmax(0, 1fr); }
+  .category-row { grid-template-columns: 14px minmax(90px, 1fr) minmax(125px, 150px) 36px; gap: 7px; }
   th, td { padding: 11px 10px; }
 }

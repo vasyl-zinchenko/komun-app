@@ -11,9 +11,10 @@ import { useHousingStore } from '../stores/housing'
 import { uah } from '../utils/money'
 import { monthLabel, nextMonth, previousMonth } from '../utils/date'
 import {
-  monthActualPayments,
   monthUtilities,
   monthUtilityShare,
+  monthRentShare,
+  monthPaymentsByType,
   totalStats,
   entryAmount,
 } from '../services/calculations'
@@ -27,10 +28,10 @@ const monthOptions = computed(() =>
 const month = computed(() => store.selected)
 const houseUtilities = computed(() => month.value ? monthUtilities(month.value) : 0)
 const myShare = computed(() => month.value ? monthUtilityShare(month.value, store.data.settings.residents) : 0)
-const paid = computed(() => month.value ? monthActualPayments(month.value) : 0)
-const personalCost = computed(() => month.value
-  ? myShare.value + Math.round(month.value.rentCents / store.data.settings.residents)
-  : 0)
+const rentHouse = computed(() => month.value ? month.value.rentCents : 0)
+const myRentShare = computed(() => month.value ? monthRentShare(month.value, store.data.settings.residents) : 0)
+const rentPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'rent') : 0)
+const utilityPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'utility') : 0)
 const totals = computed(() => totalStats(store.data))
 
 const chartData = computed(() => ({
@@ -104,12 +105,20 @@ const addMonth = () => {
         <p>Моя частка комуналки</p><strong>{{ uah(myShare) }}</strong>
       </template></Card>
       <Card class="metric-card"><template #content>
-        <div class="metric-icon green"><i class="pi pi-check-circle"></i></div>
-        <p>Я фактично заплатив</p><strong>{{ uah(paid) }}</strong>
-      </template></Card>
-      <Card class="metric-card accent-card"><template #content>
         <div class="metric-icon amber"><i class="pi pi-home"></i></div>
-        <p>Мої витрати з орендою</p><strong>{{ uah(personalCost) }}</strong>
+        <p>Оренда будинку</p><strong>{{ uah(rentHouse) }}</strong>
+      </template></Card>
+      <Card class="metric-card"><template #content>
+        <div class="metric-icon amber"><i class="pi pi-user"></i></div>
+        <p>Моя частка оренди</p><strong>{{ uah(myRentShare) }}</strong>
+      </template></Card>
+      <Card class="metric-card"><template #content>
+        <div class="metric-icon green"><i class="pi pi-check-circle"></i></div>
+        <p>Заплачено за комуналку</p><strong>{{ uah(utilityPaid) }}</strong>
+      </template></Card>
+      <Card class="metric-card"><template #content>
+        <div class="metric-icon green"><i class="pi pi-check-circle"></i></div>
+        <p>Заплачено за оренду</p><strong>{{ uah(rentPaid) }}</strong>
       </template></Card>
     </section>
 

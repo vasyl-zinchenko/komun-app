@@ -6,13 +6,13 @@ import { useRouter } from 'vue-router'
 import { useHousingStore } from '../stores/housing'
 import { uah } from '../utils/money'
 import { monthLabel } from '../utils/date'
-import { monthActualPayments, monthUtilities, monthUtilityShare } from '../services/calculations'
+import { monthActualPayments, monthRentShare, monthUtilities, monthUtilityShare } from '../services/calculations'
 
 const store = useHousingStore()
 const router = useRouter()
 const rows = computed(() => store.monthsSorted.map((month) => {
   const utilityShare = monthUtilityShare(month, store.data.settings.residents)
-  const rentShare = Math.round(month.rentCents / store.data.settings.residents)
+  const rentShare = monthRentShare(month, store.data.settings.residents)
   return {
     month,
     label: monthLabel(month.month),
