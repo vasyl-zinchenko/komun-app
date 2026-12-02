@@ -1,0 +1,32 @@
+{
+  "name": "-",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@primevue/themes": "^4.5.3",
+    "chart.js": "^4.6.2",
+    "dayjs": "^1.11.23",
+    "idb": "^8.0.4",
+    "pinia": "^4.1.0",
+    "primeicons": "^8.1.0",
+    "primevue": "^5.0.6",
+    "vue": "^3.5.46",
+    "vue-chartjs": "^5.3.7",
+    "vue-router": "^5.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/tsconfig": "^0.9.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vue-tsc": "^3.3.14"
+  }
+}
