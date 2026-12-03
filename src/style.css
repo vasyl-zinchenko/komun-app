@@ -46,6 +46,10 @@ a { color: inherit; text-decoration: none; }
 .sidebar nav a i { width: 20px; }
 .sidebar nav a.router-link-active { color: #2563eb; background: #eff6ff; }
 .dark .sidebar nav a.router-link-active { color: #93c5fd; background: rgba(59,130,246,.12); }
+.sidebar nav .account-menu-button { display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.sidebar nav .account-menu-button i { width: 20px; }
+.sidebar nav .account-menu-button:hover { color: #2563eb; background: #eff6ff; }
+.dark .sidebar nav .account-menu-button:hover { color: #93c5fd; background: rgba(59,130,246,.12); }
 .theme-button { margin-top: auto; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); cursor: pointer; }
 
 .main-content { margin-left: 238px; min-height: 100vh; }
@@ -126,6 +130,9 @@ tbody tr:last-child td { border-bottom: none; }
 .backup-actions { display: flex; flex-wrap: wrap; gap: 10px; }.import-button input { display: none; }
 .cloud-login-form { max-width: 720px; }
 .cloud-actions { margin-top: 16px; }
+.account-login { display: grid; gap: 16px; }
+.account-login .section-hint { margin-bottom: 0; }
+.account-connect-error { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .cloud-owner-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .cloud-status { margin-top: 7px; margin-bottom: 0; }
 .cloud-error { margin: 8px 0 0; color: #dc2626; font-size: 13px; }
@@ -146,8 +153,8 @@ tbody tr:last-child td { border-bottom: none; }
   .sidebar { inset: auto 0 0 0; width: 100%; height: 66px; padding: 7px 4px; border-right: none; border-top: 1px solid var(--border); }
   .sidebar .brand, .sidebar .theme-button { display: none; }
   .sidebar nav { margin: 0; height: 52px; flex-direction: row; justify-content: space-around; }
-  .sidebar nav a { flex: 1; max-width: 82px; height: 52px; padding: 4px 2px; flex-direction: column; justify-content: center; gap: 3px; font-size: 10px; }
-  .sidebar nav a i { width: auto; font-size: 16px; }
+  .sidebar nav a, .sidebar nav .account-menu-button { flex: 1; min-width: 0; max-width: none; height: 52px; padding: 4px 2px; flex-direction: column; justify-content: center; gap: 3px; font-size: 10px; }
+  .sidebar nav a i, .sidebar nav .account-menu-button i { width: auto; font-size: 16px; }
   .main-content { margin-left: 0; }
   .page { padding: 22px 14px 36px; }
   .page-header { align-items: flex-end; margin-bottom: 20px; }.page-header h1 { font-size: 24px; }.month-select { min-width: 155px; max-width: 155px; }

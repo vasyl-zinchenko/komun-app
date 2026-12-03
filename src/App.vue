@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useHousingStore } from './stores/housing'
 import { useCloudStore } from './stores/cloud'
 import { router } from './router'
@@ -7,11 +7,14 @@ import Card from 'primevue/card'
 import ConfirmDialog from 'primevue/confirmdialog'
 import Toast from 'primevue/toast'
 
+const AccountDialog = defineAsyncComponent(() => import('./components/AccountDialog.vue'))
+
 const store = useHousingStore()
 const cloud = useCloudStore()
 const initialized = ref(false)
 const startupMessage = ref('')
 const shareError = ref('')
+const accountDialogOpen = ref(false)
 
 onMounted(async () => {
   await router.isReady()
@@ -66,6 +69,16 @@ const toggleTheme = () => {
         <RouterLink :to="cloud.mode === 'read-only' ? { name: 'shared-history', params: { token: cloud.activeToken } } : '/history'"><i class="pi pi-history"></i><span>Історія</span></RouterLink>
         <RouterLink :to="cloud.mode === 'read-only' ? { name: 'shared-statistics', params: { token: cloud.activeToken } } : '/statistics'"><i class="pi pi-chart-bar"></i><span>Статистика</span></RouterLink>
         <RouterLink v-if="cloud.mode !== 'read-only'" to="/settings"><i class="pi pi-wallet"></i><span>Платежі</span></RouterLink>
+        <button
+          v-if="cloud.configured && cloud.mode !== 'read-only'"
+          class="account-menu-button"
+          type="button"
+          aria-label="Обліковий запис"
+          title="Обліковий запис"
+          @click="accountDialogOpen = true"
+        >
+          <i class="pi pi-user"></i><span>Акаунт</span>
+        </button>
       </nav>
       <button v-if="cloud.mode !== 'read-only'" class="theme-button" type="button" @click="toggleTheme">
         <i :class="store.data.settings.theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"></i>
@@ -87,5 +100,6 @@ const toggleTheme = () => {
     </main>
     <Toast />
     <ConfirmDialog />
+    <AccountDialog v-if="cloud.configured" v-model:visible="accountDialogOpen" />
   </div>
 </template>
