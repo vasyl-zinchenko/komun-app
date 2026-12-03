@@ -45,7 +45,7 @@ const openMonth = (month: string, path: string) => {
                 <td><strong>{{ row.label }}</strong></td>
                 <td>{{ uah(row.house) }}</td><td>{{ uah(row.share) }}</td>
                 <td>{{ uah(row.paid) }}</td><td>{{ uah(row.rent) }}</td><td>{{ uah(row.personal) }}</td>
-                <td class="table-actions">
+                <td v-if="!store.readOnly" class="table-actions">
                   <Button label="Комунальні" text size="small" @click="openMonth(row.month.month, '/utilities')" />
                   <Button label="Платежі" text size="small" @click="openMonth(row.month.month, '/payments')" />
                 </td>

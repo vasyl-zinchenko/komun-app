@@ -10,6 +10,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import { useHousingStore } from '../stores/housing'
+import { useCloudStore } from '../stores/cloud'
 import type { UtilityCategory } from '../types'
 import { centsToInput, inputToCents, uah } from '../utils/money'
 import { monthLabel, nextMonth, previousMonth } from '../utils/date'
@@ -18,6 +19,7 @@ import { monthActualPayments, monthRentShare, monthUtilities, monthUtilityShare 
 import UtilityEntries from '../components/UtilityEntries.vue'
 
 const store = useHousingStore()
+const cloud = useCloudStore()
 const toast = useToast()
 const confirm = useConfirm()
 const categoryDialog = ref(false)
@@ -86,6 +88,69 @@ const landlordDifference = computed(() => {
   return monthUtilities(selected.value) - selected.value.reportedUtilityTotalCents
 })
 
+const signIn = async () => {
+  try {
+    await cloud.signIn(accountEmail.value.trim(), accountPassword.value)
+    toast.add({ severity: 'success', summary: 'Вхід виконано', detail: 'Дані синхронізуються з хмарою.', life: 3000 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Не вдалося увійти', detail: cloud.errorMessage, life: 5000 })
+  }
+}
+
+const signUp = async () => {
+  try {
+    const signedIn = await cloud.signUp(accountEmail.value.trim(), accountPassword.value)
+    toast.add({
+      severity: signedIn ? 'success' : 'info',
+      summary: signedIn ? 'Обліковий запис створено' : 'Перевірте пошту',
+      detail: signedIn ? 'Дані буде скопійовано до вашого хмарного сховища.' : 'Підтвердіть адресу електронної пошти, потім увійдіть.',
+      life: 5000,
+    })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Не вдалося створити обліковий запис', detail: cloud.errorMessage, life: 5000 })
+  }
+}
+
+const signOut = async () => {
+  try {
+    await cloud.signOut()
+    toast.add({ severity: 'info', summary: 'Ви вийшли з облікового запису', life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Не вдалося вийти', detail: cloud.errorMessage, life: 5000 })
+  }
+}
+
+const createShareLink = async () => {
+  try {
+    await cloud.createOrRotateShareLink()
+    toast.add({ severity: 'success', summary: 'Посилання створено', life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Не вдалося створити посилання', detail: cloud.errorMessage, life: 5000 })
+  }
+}
+
+const revokeShareLink = async () => {
+  try {
+    await cloud.revokeShareLink()
+    toast.add({ severity: 'success', summary: 'Доступ відкликано', life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Не вдалося відкликати доступ', detail: cloud.errorMessage, life: 5000 })
+  }
+}
+
+const copyShareLink = async () => {
+  if (!cloud.shareUrl) return
+  try {
+    await navigator.clipboard.writeText(cloud.shareUrl)
+    toast.add({ severity: 'success', summary: 'Посилання скопійовано', life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Не вдалося скопіювати посилання', detail: 'Скопіюйте адресу вручну з поля.', life: 4000 })
+  }
+}
+
+const accountEmail = ref('')
+const accountPassword = ref('')
+
 const handleImport = async (event: Event) => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
@@ -135,6 +200,53 @@ const exportCsv = () => {
     </header>
 
     <section class="settings-grid">
+      <Card class="wide-card"><template #title>Спільний доступ</template><template #content>
+        <p v-if="!cloud.configured" class="section-hint">
+          Хмарне сховище ще не налаштоване. Додайте URL і publishable/anon key Supabase у змінні Vercel та застосуйте SQL із <code>supabase/schema.sql</code>.
+        </p>
+        <template v-else-if="!cloud.session">
+          <p class="section-hint">Увійдіть як власник. Під час першого входу локальні дані буде перенесено в хмару, якщо запису ще немає.</p>
+          <div class="form-grid cloud-login-form">
+            <label>Електронна пошта
+              <InputText v-model="accountEmail" type="email" autocomplete="email" fluid />
+            </label>
+            <label>Пароль
+              <InputText v-model="accountPassword" type="password" autocomplete="current-password" fluid />
+            </label>
+          </div>
+          <div class="backup-actions cloud-actions">
+            <Button label="Увійти" icon="pi pi-sign-in" :loading="cloud.busy" :disabled="!accountEmail || !accountPassword" @click="signIn" />
+            <Button label="Створити обліковий запис" icon="pi pi-user-plus" severity="secondary" :loading="cloud.busy" :disabled="!accountEmail || accountPassword.length < 8" @click="signUp" />
+          </div>
+        </template>
+        <template v-else>
+          <div class="cloud-owner-row">
+            <div>
+              <strong>{{ cloud.session.user.email }}</strong>
+              <p class="section-hint cloud-status">
+                Синхронізація:
+                {{ cloud.syncStatus === 'syncing' ? 'зберігаю…' : cloud.syncStatus === 'synced' ? 'дані в хмарі актуальні' : cloud.syncStatus === 'error' ? 'помилка' : 'очікування' }}
+              </p>
+              <p v-if="cloud.errorMessage" class="cloud-error">{{ cloud.errorMessage }}</p>
+            </div>
+            <Button label="Вийти" icon="pi pi-sign-out" severity="secondary" text @click="signOut" />
+          </div>
+          <div class="cloud-share">
+            <div>
+              <strong>Посилання лише для перегляду</strong>
+              <p class="section-hint">Будь-хто з посиланням зможе переглядати дані, але змінювати їх можна лише після входу у ваш обліковий запис.</p>
+            </div>
+            <div class="backup-actions">
+              <Button :label="cloud.shareUrl ? 'Оновити посилання' : 'Створити посилання'" icon="pi pi-link" :loading="cloud.busy" @click="createShareLink" />
+              <Button v-if="cloud.shareUrl" label="Скопіювати" icon="pi pi-copy" severity="secondary" @click="copyShareLink" />
+              <Button v-if="cloud.shareUrl" label="Відкликати" icon="pi pi-ban" severity="danger" outlined @click="revokeShareLink" />
+            </div>
+            <InputText v-if="cloud.shareUrl" :model-value="cloud.shareUrl" readonly fluid />
+            <small v-if="cloud.shareUrl" class="section-hint">Оновлення посилання одразу відкликає попереднє.</small>
+          </div>
+        </template>
+      </template></Card>
+
       <Card><template #title>Основні параметри</template><template #content>
         <div class="form-grid">
           <label>Кількість мешканців

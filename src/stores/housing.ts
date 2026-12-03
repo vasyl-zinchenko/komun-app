@@ -64,6 +64,7 @@ export const useHousingStore = defineStore('housing', () => {
   const data = ref<AppData>(initialData())
   const selectedMonth = ref(currentMonth())
   const ready = ref(false)
+  const readOnly = ref(false)
 
   const monthsSorted = computed(() =>
     [...data.value.months].sort((a, b) => b.month.localeCompare(a.month)),
@@ -101,11 +102,13 @@ export const useHousingStore = defineStore('housing', () => {
   }
 
   const setSelectedMonth = (month: string) => {
+    if (readOnly.value && !data.value.months.some((item) => item.month === month)) return
     selectedMonth.value = month
-    ensureMonth(month)
+    if (!readOnly.value) ensureMonth(month)
   }
 
   const saveEntry = (month: string, entry: UtilityEntry) => {
+    if (readOnly.value) return
     const record = ensureMonth(month)
     const index = record.entries.findIndex((item) => item.id === entry.id)
     const recalculated = recalculateEntry(entry)
@@ -114,11 +117,13 @@ export const useHousingStore = defineStore('housing', () => {
   }
 
   const deleteEntry = (month: string, entryId: string) => {
+    if (readOnly.value) return
     const record = ensureMonth(month)
     record.entries = record.entries.filter((entry) => entry.id !== entryId)
   }
 
   const savePayment = (month: string, payment: Payment) => {
+    if (readOnly.value) return
     const record = ensureMonth(month)
     const index = record.payments.findIndex((item) => item.id === payment.id)
     if (index >= 0) record.payments[index] = payment
@@ -126,27 +131,33 @@ export const useHousingStore = defineStore('housing', () => {
   }
 
   const deletePayment = (month: string, paymentId: string) => {
+    if (readOnly.value) return
     const record = ensureMonth(month)
     record.payments = record.payments.filter((payment) => payment.id !== paymentId)
   }
 
   const setRent = (month: string, cents: number) => {
+    if (readOnly.value) return
     ensureMonth(month).rentCents = cents
   }
 
   const setMyRentShare = (month: string, cents: number) => {
+    if (readOnly.value) return
     ensureMonth(month).myRentShareCents = cents
   }
 
   const setMyUtilityShare = (month: string, cents: number) => {
+    if (readOnly.value) return
     ensureMonth(month).myUtilityShareCents = cents
   }
 
   const setReportedUtilityTotal = (month: string, cents: number) => {
+    if (readOnly.value) return
     ensureMonth(month).reportedUtilityTotalCents = cents
   }
 
   const addCategory = (category: UtilityCategory) => {
+    if (readOnly.value) return
     data.value.settings.categories.push(category)
     data.value.months.forEach((month) => {
       if (!month.entries.some((entry) => entry.categoryId === category.id)) {
@@ -166,6 +177,7 @@ export const useHousingStore = defineStore('housing', () => {
   }
 
   const deleteCategory = (categoryId: string) => {
+    if (readOnly.value) return
     data.value.settings.categories =
       data.value.settings.categories.filter((category) => category.id !== categoryId)
     data.value.months.forEach((month) => {
@@ -175,12 +187,21 @@ export const useHousingStore = defineStore('housing', () => {
 
   const replaceData = (next: AppData) => {
     data.value = next
+    if (!data.value.months.some((month) => month.month === selectedMonth.value)) {
+      selectedMonth.value = [...data.value.months]
+        .sort((a, b) => b.month.localeCompare(a.month))[0]?.month ?? currentMonth()
+    }
+  }
+
+  const setReadOnly = (value: boolean) => {
+    readOnly.value = value
   }
 
   return {
     data,
     selectedMonth,
     ready,
+    readOnly,
     monthsSorted,
     selected,
     init,
@@ -197,5 +218,6 @@ export const useHousingStore = defineStore('housing', () => {
     addCategory,
     deleteCategory,
     replaceData,
+    setReadOnly,
   }
 })

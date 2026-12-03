@@ -82,7 +82,7 @@ const addMonth = () => {
         <h1>{{ month ? monthLabel(month.month) : 'Огляд' }}</h1>
       </div>
       <div class="header-actions">
-        <Button icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати місяць" @click="openMonthDialog" />
+        <Button v-if="!store.readOnly" icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати місяць" @click="openMonthDialog" />
         <Select
           :model-value="store.selectedMonth"
           :options="monthOptions"
@@ -91,7 +91,7 @@ const addMonth = () => {
           @update:model-value="chooseMonth"
           class="month-select"
         />
-        <Button icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />
+        <Button v-if="!store.readOnly" icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />
       </div>
     </header>
 
