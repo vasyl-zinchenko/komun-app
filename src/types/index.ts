@@ -34,6 +34,7 @@ export interface MonthRecord {
   rentCents: number
   myRentShareCents?: number
   myUtilityShareCents?: number
+  myUtilitiesPaid?: boolean
   reportedUtilityTotalCents?: number
   entries: UtilityEntry[]
   payments: Payment[]

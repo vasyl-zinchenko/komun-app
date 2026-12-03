@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import Card from 'primevue/card'
+import Checkbox from 'primevue/checkbox'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -115,7 +116,7 @@ const exportCsv = () => {
     month: monthLabel(month.month),
     house: uah(monthUtilities(month)),
     share: uah(monthUtilityShare(month, store.data.settings.residents)),
-    paid: uah(monthActualPayments(month)),
+    paid: uah(monthActualPayments(month, store.data.settings.residents)),
     rent: uah(month.rentCents),
     personal: uah(monthUtilityShare(month, store.data.settings.residents) + monthRentShare(month, store.data.settings.residents)),
   }))
@@ -163,6 +164,13 @@ const exportCsv = () => {
           <label>Моя частка комуналки, ₴
             <InputNumber :model-value="centsToInput(monthUtilityShare(selected, store.data.settings.residents))" @update:model-value="setMyUtilityShare" mode="decimal" :min-fraction-digits="2" fluid />
           </label>
+          <label class="paid-checkbox full">
+            <Checkbox v-model="selected.myUtilitiesPaid" binary input-id="my-utilities-paid" />
+            <span>Мою частку комуналки сплачено</span>
+          </label>
+          <small class="section-hint full paid-hint">
+            Після позначення {{ uah(monthUtilityShare(selected, store.data.settings.residents)) }} буде враховано у фактичних платежах.
+          </small>
         </div>
       </template></Card>
 

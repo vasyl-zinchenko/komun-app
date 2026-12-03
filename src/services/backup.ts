@@ -23,6 +23,7 @@ export const validateAppData = (value: unknown): value is AppData => {
     isObject(month) &&
     typeof month.month === 'string' &&
     typeof month.rentCents === 'number' &&
+    (!('myUtilitiesPaid' in month) || typeof month.myUtilitiesPaid === 'boolean') &&
     Array.isArray(month.entries) &&
     Array.isArray(month.payments),
   )

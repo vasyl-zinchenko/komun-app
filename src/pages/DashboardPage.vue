@@ -22,27 +22,58 @@ import {
 ChartJS.register(ArcElement, Tooltip, Legend)
 
 const store = useHousingStore()
+const selectedPeriod = ref('all')
 const monthOptions = computed(() =>
-  store.monthsSorted.map((month) => ({ label: monthLabel(month.month), value: month.month })),
+  [
+    { label: 'За весь час', value: 'all' },
+    ...store.monthsSorted.map((month) => ({ label: monthLabel(month.month), value: month.month })),
+  ],
 )
-const month = computed(() => store.selected)
-const houseUtilities = computed(() => month.value ? monthUtilities(month.value) : 0)
-const myShare = computed(() => month.value ? monthUtilityShare(month.value, store.data.settings.residents) : 0)
-const rentHouse = computed(() => month.value ? month.value.rentCents : 0)
-const myRentShare = computed(() => month.value ? monthRentShare(month.value, store.data.settings.residents) : 0)
-const rentPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'rent') : 0)
-const utilityPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'utility') : 0)
 const totals = computed(() => totalStats(store.data))
+const isAllTime = computed(() => selectedPeriod.value === 'all')
+const month = computed(() =>
+  isAllTime.value
+    ? undefined
+    : store.data.months.find((item) => item.month === selectedPeriod.value),
+)
+const chartMonths = computed(() =>
+  isAllTime.value ? store.data.months : month.value ? [month.value] : [],
+)
+const houseUtilities = computed(() =>
+  isAllTime.value ? totals.value.houseUtilitiesCents : month.value ? monthUtilities(month.value) : 0,
+)
+const myShare = computed(() =>
+  isAllTime.value ? totals.value.myUtilitiesCents : month.value ? monthUtilityShare(month.value, store.data.settings.residents) : 0,
+)
+const rentHouse = computed(() =>
+  isAllTime.value ? totals.value.houseRentCents : month.value ? month.value.rentCents : 0,
+)
+const myRentShare = computed(() =>
+  isAllTime.value ? totals.value.myRentShareCents : month.value ? monthRentShare(month.value, store.data.settings.residents) : 0,
+)
+const rentPaid = computed(() =>
+  isAllTime.value
+    ? totals.value.rentPaidCents
+    : month.value ? monthPaymentsByType(month.value, 'rent', store.data.settings.residents) : 0,
+)
+const utilityPaid = computed(() =>
+  isAllTime.value
+    ? totals.value.utilityPaidCents
+    : month.value ? monthPaymentsByType(month.value, 'utility', store.data.settings.residents) : 0,
+)
 
 const chartData = computed(() => ({
-  labels: month.value?.entries.map((entry) =>
-    store.data.settings.categories.find((category) => category.id === entry.categoryId)?.name ?? 'Інше',
-  ) ?? [],
+  labels: store.data.settings.categories
+    .map((category) => category.name),
   datasets: [{
-    data: month.value?.entries.map((entry) => entryAmount(entry) / 100) ?? [],
-    backgroundColor: month.value?.entries.map((entry) =>
-      store.data.settings.categories.find((category) => category.id === entry.categoryId)?.color ?? '#64748b',
-    ) ?? [],
+    data: store.data.settings.categories.map((category) =>
+      chartMonths.value.reduce((sum, record) =>
+        sum + record.entries
+          .filter((entry) => entry.categoryId === category.id)
+          .reduce((entrySum, entry) => entrySum + entryAmount(entry), 0),
+      0) / 100,
+    ),
+    backgroundColor: store.data.settings.categories.map((category) => category.color),
   }],
 }))
 
@@ -56,20 +87,26 @@ const changePercent = computed(() => {
   return old ? Math.round(((houseUtilities.value - old) / old) * 100) : null
 })
 
-const chooseMonth = (monthKey: string) => store.setSelectedMonth(monthKey)
+const choosePeriod = (period: string) => {
+  selectedPeriod.value = period
+  if (period !== 'all') store.setSelectedMonth(period)
+}
 const monthDialog = ref(false)
 const newMonth = ref('')
 const addNextMonth = () => {
-  const monthKey = month.value ? nextMonth(month.value.month) : nextMonth(store.selectedMonth)
+  const monthKey = nextMonth(month.value?.month ?? store.selectedMonth)
   store.setSelectedMonth(monthKey)
+  selectedPeriod.value = monthKey
 }
 const openMonthDialog = () => {
-  newMonth.value = month.value ? previousMonth(month.value.month) : ''
+  newMonth.value = previousMonth(month.value?.month ?? store.selectedMonth)
   monthDialog.value = true
 }
 const addMonth = () => {
   if (!newMonth.value) return
-  store.setSelectedMonth(newMonth.value.slice(0, 7))
+  const monthKey = newMonth.value.slice(0, 7)
+  store.setSelectedMonth(monthKey)
+  selectedPeriod.value = monthKey
   monthDialog.value = false
 }
 </script>
@@ -79,19 +116,19 @@ const addMonth = () => {
     <header class="page-header">
       <div>
         <p class="eyebrow">ФІНАНСОВИЙ ОГЛЯД</p>
-        <h1>{{ month ? monthLabel(month.month) : 'Огляд' }}</h1>
+        <h1>{{ isAllTime ? 'За весь час' : month ? monthLabel(month.month) : 'Огляд' }}</h1>
       </div>
       <div class="header-actions">
-        <Button v-if="!store.readOnly" icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати місяць" @click="openMonthDialog" />
+        <Button v-if="!store.readOnly && !isAllTime" icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати місяць" @click="openMonthDialog" />
         <Select
-          :model-value="store.selectedMonth"
+          :model-value="selectedPeriod"
           :options="monthOptions"
           option-label="label"
           option-value="value"
-          @update:model-value="chooseMonth"
+          @update:model-value="choosePeriod"
           class="month-select"
         />
-        <Button v-if="!store.readOnly" icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />
+        <Button v-if="!store.readOnly && !isAllTime" icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />
       </div>
     </header>
 
@@ -122,14 +159,14 @@ const addMonth = () => {
       </template></Card>
     </section>
 
-    <section class="dashboard-grid">
+    <section class="dashboard-grid" :class="{ 'dashboard-grid-all-time': isAllTime }">
       <Card><template #title>Розподіл витрат</template><template #content>
         <div class="chart-wrap">
           <Doughnut v-if="houseUtilities > 0" :data="chartData" :options="{ responsive: true, maintainAspectRatio: false }" />
-          <div v-else class="empty-state">Додайте витрати за цей місяць</div>
+          <div v-else class="empty-state">{{ isAllTime ? 'Додайте витрати, щоб побачити розподіл' : 'Додайте витрати за цей місяць' }}</div>
         </div>
       </template></Card>
-      <Card><template #title>Порівняння з попереднім місяцем</template><template #content>
+      <Card v-if="!isAllTime"><template #title>Порівняння з попереднім місяцем</template><template #content>
         <div v-if="changePercent !== null" class="comparison">
           <span :class="changePercent <= 0 ? 'positive' : 'negative'">
             {{ changePercent > 0 ? '+' : '' }}{{ changePercent }}%
@@ -140,7 +177,7 @@ const addMonth = () => {
       </template></Card>
     </section>
 
-    <Card class="totals-card"><template #title>Накопичувальна статистика</template><template #content>
+    <Card v-if="!isAllTime" class="totals-card"><template #title>Накопичувальна статистика</template><template #content>
       <div class="totals-grid">
         <div><span>Комуналка будинку</span><strong>{{ uah(totals.houseUtilitiesCents) }}</strong></div>
         <div><span>Нараховано мені</span><strong>{{ uah(totals.myUtilitiesCents) }}</strong></div>

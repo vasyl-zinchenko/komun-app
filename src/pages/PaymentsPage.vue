@@ -25,8 +25,8 @@ const form = ref<Payment>({ id: '', amountCents: 0, date: `${store.selectedMonth
 
 const rentShare = computed(() => month.value ? monthRentShare(month.value, store.data.settings.residents) : 0)
 const utilityShare = computed(() => month.value ? monthUtilityShare(month.value, store.data.settings.residents) : 0)
-const rentPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'rent') : 0)
-const utilityPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'utility') : 0)
+const rentPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'rent', store.data.settings.residents) : 0)
+const utilityPaid = computed(() => month.value ? monthPaymentsByType(month.value, 'utility', store.data.settings.residents) : 0)
 const paid = computed(() => rentPaid.value + utilityPaid.value)
 const paymentStatus = (planned: number, actual: number) =>
   actual >= planned ? 'Оплачено' : actual > 0 ? 'Частково' : 'Не оплачено'

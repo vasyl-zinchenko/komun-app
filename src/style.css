@@ -72,6 +72,7 @@ a { color: inherit; text-decoration: none; }
 .dark .metric-icon.blue { background: rgba(59,130,246,.12); }.dark .metric-icon.violet { background: rgba(139,92,246,.12); }.dark .metric-icon.green { background: rgba(16,185,129,.12); }.dark .metric-icon.amber { background: rgba(245,158,11,.12); }
 
 .dashboard-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px; }
+.dashboard-grid-all-time { grid-template-columns: 1fr; }
 .chart-wrap { height: 260px; position: relative; }
 .comparison { height: 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
 .comparison span { font-size: 44px; font-weight: 800; }.comparison p { color: var(--muted); margin: 8px 0; }.positive { color: #10b981; }.negative { color: #ef4444; }
@@ -97,6 +98,9 @@ tbody tr:last-child td { border-bottom: none; }
 .settings-grid .p-card-body, .settings-grid .p-card-content { min-width: 0; max-width: 100%; }
 .form-grid label.full { grid-column: 1 / -1; }.form-grid small { color: var(--muted); font-weight: 400; }
 .form-grid.one-column { grid-template-columns: 1fr; }
+.form-grid .paid-checkbox { display: flex; flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
+.paid-checkbox .p-checkbox { flex: 0 0 auto; }
+.form-grid .paid-hint { margin: -8px 0 0; }
 
 .payment-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
 .payment-summary-expanded .p-card-content { min-height: 105px; }

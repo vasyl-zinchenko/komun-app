@@ -40,6 +40,7 @@ function createMonth(
     rentCents,
     myRentShareCents: undefined,
     myUtilityShareCents: undefined,
+    myUtilitiesPaid: false,
     reportedUtilityTotalCents: undefined,
     entries: categories.map((category) => {
       const old = previous?.entries.find((entry) => entry.categoryId === category.id)

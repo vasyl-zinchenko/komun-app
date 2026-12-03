@@ -18,7 +18,7 @@ const rows = computed(() => store.monthsSorted.map((month) => {
     label: monthLabel(month.month),
     house: monthUtilities(month),
     share: utilityShare,
-    paid: monthActualPayments(month),
+    paid: monthActualPayments(month, store.data.settings.residents),
     rent: month.rentCents,
     personal: utilityShare + rentShare,
   }

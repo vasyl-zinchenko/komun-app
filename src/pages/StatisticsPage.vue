@@ -42,7 +42,7 @@ const personalChart = computed(() => ({
   labels: labels.value,
   datasets: [
     { label: 'Моя частка', data: months.value.map((month) => monthUtilityShare(month, store.data.settings.residents) / 100), backgroundColor: '#8b5cf6', borderRadius: 6 },
-    { label: 'Фактичні платежі', data: months.value.map((month) => monthActualPayments(month) / 100), backgroundColor: '#10b981', borderRadius: 6 },
+    { label: 'Фактичні платежі', data: months.value.map((month) => monthActualPayments(month, store.data.settings.residents) / 100), backgroundColor: '#10b981', borderRadius: 6 },
   ],
 }))
 
