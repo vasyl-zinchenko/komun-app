@@ -13,6 +13,7 @@ createApp(App)
   .use(createPinia())
   .use(router)
   .use(PrimeVue, {
+    license: import.meta.env.VITE_PRIMEUI_LICENSE_KEY,
     theme: {
       preset: Aura,
       options: { darkModeSelector: '.dark' },
