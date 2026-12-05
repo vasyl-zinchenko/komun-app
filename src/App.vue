@@ -54,6 +54,7 @@ watch(
 )
 
 const toggleTheme = () => {
+  if (store.readOnly) return
   store.data.settings.theme =
     store.data.settings.theme === 'dark' ? 'light' : 'dark'
   document.documentElement.classList.toggle('dark', store.data.settings.theme === 'dark')
@@ -68,7 +69,7 @@ const toggleTheme = () => {
         <RouterLink :to="cloud.mode === 'read-only' ? { name: 'shared-dashboard', params: { token: cloud.activeToken } } : '/dashboard'"><i class="pi pi-home"></i><span>Огляд</span></RouterLink>
         <RouterLink :to="cloud.mode === 'read-only' ? { name: 'shared-history', params: { token: cloud.activeToken } } : '/history'"><i class="pi pi-history"></i><span>Історія</span></RouterLink>
         <RouterLink :to="cloud.mode === 'read-only' ? { name: 'shared-statistics', params: { token: cloud.activeToken } } : '/statistics'"><i class="pi pi-chart-bar"></i><span>Статистика</span></RouterLink>
-        <RouterLink v-if="cloud.mode !== 'read-only'" to="/settings"><i class="pi pi-wallet"></i><span>Платежі</span></RouterLink>
+        <RouterLink v-if="cloud.mode !== 'read-only'" to="/settings"><i class="pi pi-calendar"></i><span>Облік</span></RouterLink>
         <button
           v-if="cloud.configured && cloud.mode !== 'read-only'"
           class="account-menu-button"
@@ -80,7 +81,7 @@ const toggleTheme = () => {
           <i class="pi pi-user"></i><span>Акаунт</span>
         </button>
       </nav>
-      <button v-if="cloud.mode !== 'read-only'" class="theme-button" type="button" @click="toggleTheme">
+      <button v-if="!store.readOnly" class="theme-button" type="button" @click="toggleTheme">
         <i :class="store.data.settings.theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"></i>
       </button>
     </aside>

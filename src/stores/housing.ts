@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, toRaw, watch } from 'vue'
 import dayjs from 'dayjs'
-import type { AppData, MonthRecord, Payment, UtilityCategory, UtilityEntry } from '../types'
+import type { AppData, MonthRecord, Payment, Resident, UtilityCategory, UtilityEntry } from '../types'
 import { currentMonth } from '../utils/date'
 import { recalculateEntry } from '../services/calculations'
 import { loadAppData, saveAppData } from '../services/storage'
@@ -20,6 +20,11 @@ const initialData = (): AppData => {
     version: 1,
     settings: {
       residents: 3,
+      residentList: [
+        { id: 'resident-1', name: 'Я' },
+        { id: 'resident-2', name: 'Мешканець 2' },
+        { id: 'resident-3', name: 'Мешканець 3' },
+      ],
       rentCents: 600000,
       startDate: dayjs().format('YYYY-MM-DD'),
       theme: 'light',
@@ -38,9 +43,6 @@ function createMonth(
   return {
     month,
     rentCents,
-    myRentShareCents: undefined,
-    myUtilityShareCents: undefined,
-    myUtilitiesPaid: false,
     reportedUtilityTotalCents: undefined,
     entries: categories.map((category) => {
       const old = previous?.entries.find((entry) => entry.categoryId === category.id)
@@ -77,7 +79,7 @@ export const useHousingStore = defineStore('housing', () => {
 
   const init = async () => {
     const stored = await loadAppData()
-    if (stored) data.value = stored
+    if (stored) data.value = normalizeAppData(stored)
     if (!data.value.months.some((month) => month.month === selectedMonth.value)) {
       selectedMonth.value = monthsSorted.value[0]?.month ?? currentMonth()
     }
@@ -142,14 +144,52 @@ export const useHousingStore = defineStore('housing', () => {
     ensureMonth(month).rentCents = cents
   }
 
-  const setMyRentShare = (month: string, cents: number) => {
+  const setResidentShare = (
+    month: string,
+    residentId: string,
+    type: 'rent' | 'utility',
+    cents: number | undefined,
+  ) => {
     if (readOnly.value) return
-    ensureMonth(month).myRentShareCents = cents
+    const record = ensureMonth(month)
+    const shares = type === 'rent'
+      ? (record.rentSharesCents ??= {})
+      : (record.utilitySharesCents ??= {})
+    if (cents === undefined) delete shares[residentId]
+    else shares[residentId] = cents
   }
 
-  const setMyUtilityShare = (month: string, cents: number) => {
+  const setResidentCount = (count: number) => {
     if (readOnly.value) return
-    ensureMonth(month).myUtilityShareCents = cents
+    const nextCount = Math.max(1, Math.round(count))
+    const residents = data.value.settings.residentList
+    while (residents.length < nextCount) {
+      const number = residents.length + 1
+      residents.push({ id: crypto.randomUUID(), name: `Мешканець ${number}` })
+    }
+    residents.splice(nextCount)
+    data.value.settings.residents = residents.length
+  }
+
+  const addResident = (name = '') => {
+    if (readOnly.value) return
+    const residents = data.value.settings.residentList
+    residents.push({
+      id: crypto.randomUUID(),
+      name: name.trim() || `Мешканець ${residents.length + 1}`,
+    })
+    data.value.settings.residents = residents.length
+  }
+
+  const removeResident = (residentId: string) => {
+    if (readOnly.value || data.value.settings.residentList.length <= 1) return
+    data.value.settings.residentList =
+      data.value.settings.residentList.filter((resident) => resident.id !== residentId)
+    data.value.settings.residents = data.value.settings.residentList.length
+    data.value.months.forEach((month) => {
+      if (month.rentSharesCents) delete month.rentSharesCents[residentId]
+      if (month.utilitySharesCents) delete month.utilitySharesCents[residentId]
+    })
   }
 
   const setReportedUtilityTotal = (month: string, cents: number) => {
@@ -187,7 +227,7 @@ export const useHousingStore = defineStore('housing', () => {
   }
 
   const replaceData = (next: AppData) => {
-    data.value = next
+    data.value = normalizeAppData(next)
     if (!data.value.months.some((month) => month.month === selectedMonth.value)) {
       selectedMonth.value = [...data.value.months]
         .sort((a, b) => b.month.localeCompare(a.month))[0]?.month ?? currentMonth()
@@ -206,15 +246,16 @@ export const useHousingStore = defineStore('housing', () => {
     monthsSorted,
     selected,
     init,
-    ensureMonth,
     setSelectedMonth,
     saveEntry,
     deleteEntry,
     savePayment,
     deletePayment,
     setRent,
-    setMyRentShare,
-    setMyUtilityShare,
+    setResidentShare,
+    setResidentCount,
+    addResident,
+    removeResident,
     setReportedUtilityTotal,
     addCategory,
     deleteCategory,
@@ -222,3 +263,43 @@ export const useHousingStore = defineStore('housing', () => {
     setReadOnly,
   }
 })
+
+function normalizeAppData(value: AppData): AppData {
+  const settings = value.settings
+  const storedResidents: Resident[] = Array.isArray(settings.residentList) && settings.residentList.length
+    ? settings.residentList
+    : Array.from({ length: Math.max(1, Math.round(settings.residents)) }, (_, index) => ({
+        id: `resident-${index + 1}`,
+        name: index === 0 ? 'Я' : `Мешканець ${index + 1}`,
+      }))
+  const usedIds = new Set<string>()
+  const residents = storedResidents.map((resident, index) => {
+    let id = resident.id || `resident-${index + 1}`
+    while (usedIds.has(id)) id = crypto.randomUUID()
+    usedIds.add(id)
+    return { id, name: resident.name || `Мешканець ${index + 1}` }
+  })
+
+  return {
+    ...value,
+    settings: { ...settings, residents: residents.length, residentList: residents },
+    months: value.months.map((month) => {
+      const rentSharesCents = { ...(month.rentSharesCents ?? {}) }
+      const utilitySharesCents = { ...(month.utilitySharesCents ?? {}) }
+      const firstResidentId = residents[0].id
+      if (month.myRentShareCents !== undefined && rentSharesCents[firstResidentId] === undefined) {
+        rentSharesCents[firstResidentId] = month.myRentShareCents
+      }
+      if (month.myUtilityShareCents !== undefined && utilitySharesCents[firstResidentId] === undefined) {
+        utilitySharesCents[firstResidentId] = month.myUtilityShareCents
+      }
+      return {
+        ...month,
+        rentSharesCents,
+        utilitySharesCents,
+        myRentShareCents: undefined,
+        myUtilityShareCents: undefined,
+      }
+    }),
+  }
+}

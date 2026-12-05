@@ -111,6 +111,9 @@ export const useCloudStore = defineStore('cloud', () => {
         { deep: true },
       )
       window.addEventListener('online', syncOnReconnect)
+      if (session.value?.user.id === currentSession.user.id) {
+        housing.setReadOnly(false)
+      }
     } finally {
       busy.value = false
     }
@@ -170,6 +173,7 @@ export const useCloudStore = defineStore('cloud', () => {
 
   const initialize = async (housingStore: HousingStore) => {
     housing = housingStore
+    housing.setReadOnly(true)
     if (!supabase) {
       mode.value = 'local'
       return
@@ -178,6 +182,7 @@ export const useCloudStore = defineStore('cloud', () => {
     if (error) throw error
     session.value = data.session
     if (data.session) await loadOwnerData(data.session)
+    else housing.setReadOnly(true)
     authSubscription?.unsubscribe()
     const { data: authState } = supabase.auth.onAuthStateChange((event, nextSession) => {
       session.value = nextSession
@@ -188,7 +193,7 @@ export const useCloudStore = defineStore('cloud', () => {
         syncStatus.value = 'idle'
         shareUrl.value = ''
         activeToken.value = ''
-        housing?.setReadOnly(false)
+        housing?.setReadOnly(true)
       }
     })
     authSubscription = authState.subscription
@@ -243,7 +248,7 @@ export const useCloudStore = defineStore('cloud', () => {
     syncStatus.value = 'idle'
     shareUrl.value = ''
     activeToken.value = ''
-    housing?.setReadOnly(false)
+    housing?.setReadOnly(true)
   }
 
   const createOrRotateShareLink = async () => {

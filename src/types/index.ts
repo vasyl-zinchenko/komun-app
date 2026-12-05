@@ -29,9 +29,16 @@ export interface Payment {
   comment: string
 }
 
+export interface Resident {
+  id: string
+  name: string
+}
+
 export interface MonthRecord {
   month: string
   rentCents: number
+  rentSharesCents?: Record<string, number>
+  utilitySharesCents?: Record<string, number>
   myRentShareCents?: number
   myUtilityShareCents?: number
   myUtilitiesPaid?: boolean
@@ -42,6 +49,7 @@ export interface MonthRecord {
 
 export interface AppSettings {
   residents: number
+  residentList: Resident[]
   rentCents: number
   startDate: string
   theme: 'light' | 'dark'

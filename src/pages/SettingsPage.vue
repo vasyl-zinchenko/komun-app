@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Card from 'primevue/card'
-import Checkbox from 'primevue/checkbox'
+import DatePicker from 'primevue/datepicker'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import { useHousingStore } from '../stores/housing'
 import type { UtilityCategory } from '../types'
 import { centsToInput, inputToCents, uah } from '../utils/money'
-import { monthLabel, nextMonth, previousMonth } from '../utils/date'
+import { datePickerValueToString, dateStringToDate, monthLabel, nextMonth, previousMonth } from '../utils/date'
 import { exportJson, exportHistoryCsv, validateAppData } from '../services/backup'
 import { monthActualPayments, monthRentShare, monthUtilities, monthUtilityShare } from '../services/calculations'
 import UtilityEntries from '../components/UtilityEntries.vue'
@@ -25,20 +24,23 @@ const categoryDialog = ref(false)
 const categoryForm = ref<UtilityCategory>({
   id: '', name: '', type: 'fixed', color: '#64748b', defaultTariffCents: 0,
 })
-const monthOptions = computed(() =>
-  store.monthsSorted.map((month) => ({ label: monthLabel(month.month), value: month.month })),
-)
 const selected = computed(() => store.selected)
 const monthDialog = ref(false)
 const newMonth = ref('')
+const selectedDate = ref(`${store.selectedMonth}-01`)
 
-const dark = computed({
-  get: () => store.data.settings.theme === 'dark',
-  set: (value: boolean) => {
-    store.data.settings.theme = value ? 'dark' : 'light'
-    document.documentElement.classList.toggle('dark', value)
-  },
+watch(() => store.selectedMonth, (month) => {
+  if (selectedDate.value.slice(0, 7) !== month) selectedDate.value = `${month}-01`
 })
+
+const selectDate = (value: Date | Array<Date | null> | null | undefined) => {
+  const date = datePickerValueToString(value)
+  if (!date) return
+  const month = date.slice(0, 7)
+  if (store.readOnly && !store.data.months.some((record) => record.month === month)) return
+  selectedDate.value = date
+  store.setSelectedMonth(month)
+}
 
 const openCategory = () => {
   categoryForm.value = { id: crypto.randomUUID(), name: '', type: 'fixed', color: '#64748b', defaultTariffCents: 0 }
@@ -46,27 +48,32 @@ const openCategory = () => {
 }
 
 const saveCategory = () => {
-  if (!categoryForm.value.name.trim()) return
+  if (store.readOnly || !categoryForm.value.name.trim()) return
   store.addCategory({ ...categoryForm.value, name: categoryForm.value.name.trim() })
   categoryDialog.value = false
   toast.add({ severity: 'success', summary: 'Категорію додано', life: 2500 })
 }
 
 const setResidents = (value: number | null) => {
-  if (value && value > 0) store.data.settings.residents = Math.round(value)
+  if (!store.readOnly && value && value > 0) store.setResidentCount(value)
 }
 const setRent = (value: number | null) => {
+  if (store.readOnly) return
   if (value !== null) store.data.settings.rentCents = inputToCents(value)
   if (value !== null && selected.value) store.setRent(selected.value.month, inputToCents(value))
 }
-const setMyRentShare = (value: number | null) => {
-  if (value !== null && selected.value) store.setMyRentShare(selected.value.month, inputToCents(value))
-}
-const setMyUtilityShare = (value: number | null) => {
-  if (value !== null && selected.value) store.setMyUtilityShare(selected.value.month, inputToCents(value))
+const setResidentShare = (residentId: string, type: 'rent' | 'utility', value: number | null) => {
+  if (!store.readOnly && selected.value) {
+    store.setResidentShare(
+      selected.value.month,
+      residentId,
+      type,
+      value === null ? undefined : inputToCents(value),
+    )
+  }
 }
 const setReportedUtilityTotal = (value: number | null) => {
-  if (selected.value) {
+  if (!store.readOnly && selected.value) {
     selected.value.reportedUtilityTotalCents = value === null ? undefined : inputToCents(value)
   }
 }
@@ -75,11 +82,12 @@ const openMonthDialog = () => {
   monthDialog.value = true
 }
 const addMonth = () => {
-  if (!newMonth.value) return
+  if (store.readOnly || !newMonth.value) return
   store.setSelectedMonth(newMonth.value.slice(0, 7))
   monthDialog.value = false
 }
 const addNextMonth = () => {
+  if (store.readOnly) return
   store.setSelectedMonth(nextMonth(store.selectedMonth))
 }
 const landlordDifference = computed(() => {
@@ -89,6 +97,10 @@ const landlordDifference = computed(() => {
 
 const handleImport = async (event: Event) => {
   const input = event.target as HTMLInputElement
+  if (store.readOnly) {
+    input.value = ''
+    return
+  }
   const file = input.files?.[0]
   if (!file) return
   try {
@@ -100,6 +112,7 @@ const handleImport = async (event: Event) => {
       acceptLabel: 'Імпортувати',
       rejectLabel: 'Скасувати',
       accept: () => {
+        if (store.readOnly) return
         store.replaceData(parsed)
         toast.add({ severity: 'success', summary: 'Дані імпортовано', life: 2500 })
       },
@@ -112,26 +125,46 @@ const handleImport = async (event: Event) => {
 }
 
 const exportCsv = () => {
+  const firstResidentId = store.data.settings.residentList[0]?.id
   const rows = store.monthsSorted.map((month) => ({
     month: monthLabel(month.month),
     house: uah(monthUtilities(month)),
-    share: uah(monthUtilityShare(month, store.data.settings.residents)),
+    share: uah(monthUtilityShare(month, store.data.settings.residents, firstResidentId)),
     paid: uah(monthActualPayments(month, store.data.settings.residents)),
     rent: uah(month.rentCents),
-    personal: uah(monthUtilityShare(month, store.data.settings.residents) + monthRentShare(month, store.data.settings.residents)),
+    personal: uah(monthUtilityShare(month, store.data.settings.residents, firstResidentId) + monthRentShare(month, store.data.settings.residents, firstResidentId)),
   }))
   exportHistoryCsv(store.data, rows)
+}
+const confirmRemoveResident = (residentId: string, name: string) => {
+  confirm.require({
+    message: `Видалити мешканця «${name}» і його збережені частки за попередні місяці?`,
+    header: 'Видалення мешканця',
+    icon: 'pi pi-exclamation-triangle',
+    acceptLabel: 'Видалити',
+    rejectLabel: 'Скасувати',
+    accept: () => store.removeResident(residentId),
+  })
 }
 </script>
 
 <template>
   <div class="page">
     <header class="page-header">
-      <div><p class="eyebrow">ОБЛІК ЗА МІСЯЦЬ</p><h1>Платежі</h1></div>
+      <div><p class="eyebrow">МІСЯЧНІ ДАНІ</p><h1>Облік за місяць</h1></div>
       <div class="header-actions">
-        <Button icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати попередній місяць" @click="openMonthDialog" />
-        <Select :model-value="store.selectedMonth" :options="monthOptions" option-label="label" option-value="value" @update:model-value="store.setSelectedMonth" class="month-select" />
-        <Button icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />
+        <Button v-if="!store.readOnly" icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати попередній місяць" @click="openMonthDialog" />
+        <DatePicker
+          :model-value="dateStringToDate(selectedDate)"
+          @update:model-value="selectDate"
+          date-format="dd.mm.yy"
+          show-icon
+          icon-display="input"
+          :manual-input="false"
+          aria-label="Обрати дату"
+          class="month-select"
+        />
+        <Button v-if="!store.readOnly" icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />
       </div>
     </header>
 
@@ -139,42 +172,65 @@ const exportCsv = () => {
       <Card><template #title>Основні параметри</template><template #content>
         <div class="form-grid">
           <label>Кількість мешканців
-            <InputNumber :model-value="store.data.settings.residents" @update:model-value="setResidents" :min="1" fluid />
+            <InputNumber :model-value="store.data.settings.residents" @update:model-value="setResidents" :min="1" :disabled="store.readOnly" fluid />
           </label>
           <label>Початкова дата обліку
-            <InputText v-model="store.data.settings.startDate" type="date" fluid />
+            <DatePicker
+              :model-value="dateStringToDate(store.data.settings.startDate)"
+              @update:model-value="store.data.settings.startDate = datePickerValueToString($event)"
+              date-format="dd.mm.yy"
+              show-icon
+              icon-display="input"
+              :manual-input="false"
+              :disabled="store.readOnly"
+              fluid
+            />
           </label>
-          <label>Темна тема
-            <ToggleSwitch v-model="dark" />
-          </label>
+          <div class="resident-list full">
+            <div class="card-title-row"><strong>Мешканці</strong><Button v-if="!store.readOnly" label="Додати мешканця" icon="pi pi-plus" text size="small" @click="store.addResident()" /></div>
+            <div v-for="resident in store.data.settings.residentList" :key="resident.id" class="resident-row">
+              <InputText v-model="resident.name" :aria-label="`Ім'я мешканця ${resident.name}`" placeholder="Ім'я мешканця" :disabled="store.readOnly" fluid />
+              <Button v-if="!store.readOnly" icon="pi pi-trash" rounded text severity="danger" :disabled="store.data.settings.residentList.length <= 1" :aria-label="`Видалити ${resident.name}`" @click="confirmRemoveResident(resident.id, resident.name)" />
+            </div>
+          </div>
         </div>
       </template></Card>
 
       <Card v-if="selected"><template #title>Розподіл за місяць</template><template #content>
-        <div class="form-grid">
+        <div class="allocation-total">
           <label>Загальна оренда за місяць, ₴
-            <InputNumber :model-value="centsToInput(selected.rentCents)" @update:model-value="setRent" mode="decimal" :min-fraction-digits="2" fluid />
+            <InputNumber :model-value="centsToInput(selected.rentCents)" @update:model-value="setRent" mode="decimal" :min-fraction-digits="2" :disabled="store.readOnly" fluid />
           </label>
-          <label>Моя частка оренди, ₴
-            <InputNumber :model-value="centsToInput(monthRentShare(selected, store.data.settings.residents))" @update:model-value="setMyRentShare" mode="decimal" :min-fraction-digits="2" fluid />
-          </label>
-          <label>Загальна комуналка, ₴
-            <strong class="setting-total">{{ uah(monthUtilities(selected)) }}</strong>
-          </label>
-          <label>Моя частка комуналки, ₴
-            <InputNumber :model-value="centsToInput(monthUtilityShare(selected, store.data.settings.residents))" @update:model-value="setMyUtilityShare" mode="decimal" :min-fraction-digits="2" fluid />
-          </label>
-          <label class="paid-checkbox full">
-            <Checkbox v-model="selected.myUtilitiesPaid" binary input-id="my-utilities-paid" />
-            <span>Мою частку комуналки сплачено</span>
-          </label>
-          <small class="section-hint full paid-hint">
-            Після позначення {{ uah(monthUtilityShare(selected, store.data.settings.residents)) }} буде враховано у фактичних платежах.
-          </small>
+        </div>
+        <p class="section-hint">За замовчуванням сума порівну ділиться між мешканцями. Змініть суму для кожної людини за потреби.</p>
+        <div class="resident-allocation">
+          <div v-for="(resident, index) in store.data.settings.residentList" :key="resident.id" class="allocation-row">
+            <strong>{{ resident.name || `Мешканець ${index + 1}` }}</strong>
+            <InputNumber
+              :model-value="centsToInput(monthRentShare(selected, store.data.settings.residents, resident.id, index))"
+              @update:model-value="setResidentShare(resident.id, 'rent', $event)"
+              mode="decimal" :min-fraction-digits="2" :disabled="store.readOnly" fluid
+            />
+            <Button v-if="!store.readOnly" icon="pi pi-refresh" rounded text severity="secondary" :aria-label="`Скинути частку оренди для ${resident.name}`" @click="store.setResidentShare(selected.month, resident.id, 'rent', undefined)" />
+          </div>
+        </div>
+        <div class="allocation-total utility-total">
+          <span>Загальна комуналка</span><strong class="setting-total">{{ uah(monthUtilities(selected)) }}</strong>
+        </div>
+        <div class="resident-allocation">
+          <div v-for="(resident, index) in store.data.settings.residentList" :key="resident.id" class="allocation-row">
+            <strong>{{ resident.name || `Мешканець ${index + 1}` }}</strong>
+            <InputNumber
+              :model-value="centsToInput(monthUtilityShare(selected, store.data.settings.residents, resident.id, index))"
+              @update:model-value="setResidentShare(resident.id, 'utility', $event)"
+              mode="decimal" :min-fraction-digits="2" :disabled="store.readOnly" fluid
+            />
+            <Button v-if="!store.readOnly" icon="pi pi-refresh" rounded text severity="secondary" :aria-label="`Скинути частку комуналки для ${resident.name}`" @click="store.setResidentShare(selected.month, resident.id, 'utility', undefined)" />
+          </div>
         </div>
       </template></Card>
 
-      <Card v-if="selected" class="wide-card"><template #title><div class="card-title-row"><span>Показники та розрахунок комуналки</span><Button label="Додати категорію" icon="pi pi-plus" severity="secondary" @click="openCategory" /></div></template><template #content>
+      <Card v-if="selected" class="wide-card"><template #title><div class="card-title-row"><span>Показники та розрахунок комуналки</span><Button v-if="!store.readOnly" label="Додати категорію" icon="pi pi-plus" severity="secondary" @click="openCategory" /></div></template><template #content>
         <p class="section-hint">Внесіть попередній і поточний показники. Сума розрахується за тарифом цього місяця; її можна вручну скоригувати.</p>
         <UtilityEntries />
       </template></Card>
@@ -187,6 +243,7 @@ const exportCsv = () => {
               @update:model-value="setReportedUtilityTotal"
               mode="decimal"
               :min-fraction-digits="2"
+              :disabled="store.readOnly"
               fluid
             />
           </label>
@@ -205,7 +262,7 @@ const exportCsv = () => {
       <Card class="wide-card"><template #title>Резервне копіювання</template><template #content>
         <div class="backup-actions">
           <Button label="Експорт JSON" icon="pi pi-download" severity="secondary" @click="exportJson(store.data)" />
-          <label class="import-button"><input type="file" accept=".json,application/json" @change="handleImport" /><Button label="Імпорт JSON" icon="pi pi-upload" as="span" /></label>
+          <label v-if="!store.readOnly" class="import-button"><input type="file" accept=".json,application/json" @change="handleImport" /><Button label="Імпорт JSON" icon="pi pi-upload" as="span" /></label>
           <Button label="Експорт історії CSV" icon="pi pi-file-excel" severity="secondary" @click="exportCsv" />
         </div>
       </template></Card>

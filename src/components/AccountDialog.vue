@@ -69,7 +69,7 @@ const copyShareLink = async () => {
 <template>
   <Dialog v-model:visible="visible" modal header="Обліковий запис" :style="{ width: 'min(520px, 94vw)' }">
     <form v-if="!cloud.session" class="account-login" @submit.prevent="signIn">
-      <p class="section-hint">Увійдіть як власник, щоб синхронізувати дані та керувати посиланням для перегляду.</p>
+      <p class="section-hint">Увійдіть як власник, щоб редагувати й синхронізувати дані та керувати посиланням для перегляду.</p>
       <div class="form-grid one-column">
         <label>Електронна пошта
           <InputText v-model="email" type="email" autocomplete="username" required fluid />

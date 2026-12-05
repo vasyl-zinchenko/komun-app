@@ -13,6 +13,16 @@ export const validateAppData = (value: unknown): value is AppData => {
     typeof value.settings.startDate !== 'string'
   )
     return false
+  if (
+    'residentList' in value.settings &&
+    (!Array.isArray(value.settings.residentList) ||
+      !value.settings.residentList.every((resident) =>
+        isObject(resident) &&
+        typeof resident.id === 'string' &&
+        typeof resident.name === 'string',
+      ))
+  )
+    return false
   return value.settings.categories.every((category) =>
     isObject(category) &&
     typeof category.id === 'string' &&
@@ -23,6 +33,8 @@ export const validateAppData = (value: unknown): value is AppData => {
     isObject(month) &&
     typeof month.month === 'string' &&
     typeof month.rentCents === 'number' &&
+    (!('rentSharesCents' in month) || isObject(month.rentSharesCents)) &&
+    (!('utilitySharesCents' in month) || isObject(month.utilitySharesCents)) &&
     (!('myUtilitiesPaid' in month) || typeof month.myUtilitiesPaid === 'boolean') &&
     Array.isArray(month.entries) &&
     Array.isArray(month.payments),

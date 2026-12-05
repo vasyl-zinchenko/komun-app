@@ -13,43 +13,70 @@ import {
 } from 'chart.js'
 import { Bar, Doughnut } from 'vue-chartjs'
 import Card from 'primevue/card'
-import SelectButton from 'primevue/selectbutton'
 import { useHousingStore } from '../stores/housing'
+import { uah } from '../utils/money'
 import { monthLabel } from '../utils/date'
-import { monthActualPayments, monthUtilities, monthUtilityShare, entryAmount } from '../services/calculations'
+import { monthRentShare, monthUtilities, monthUtilityShare, entryAmount } from '../services/calculations'
+import PeriodPicker from '../components/PeriodPicker.vue'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, PointElement, LineElement, Tooltip, Legend)
 
 const store = useHousingStore()
-const period = ref(6)
-const periodOptions = [3, 6, 12]
+const selectedPeriod = ref('all')
+const isAllTime = computed(() => selectedPeriod.value === 'all')
+const month = computed(() => store.data.months.find((record) => record.month === selectedPeriod.value))
 const months = computed(() =>
-  [...store.monthsSorted].sort((a, b) => a.month.localeCompare(b.month)).slice(-period.value),
+  (isAllTime.value
+    ? store.data.months
+    : month.value ? [month.value] : []
+  ).slice().sort((a, b) => a.month.localeCompare(b.month)),
 )
-const labels = computed(() => months.value.map((month) => monthLabel(month.month).replace(/\s20\d{2}/, '')))
+const labels = computed(() => months.value.map((record) => monthLabel(record.month)))
+const residentColors = ['#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#06b6d4', '#6366f1']
 
 const houseChart = computed(() => ({
   labels: labels.value,
   datasets: [{
     label: 'Комунальні витрати',
-    data: months.value.map((month) => monthUtilities(month) / 100),
+    data: months.value.map((record) => monthUtilities(record) / 100),
     backgroundColor: '#3b82f6',
     borderRadius: 6,
   }],
 }))
 
-const personalChart = computed(() => ({
+const residentChart = computed(() => ({
   labels: labels.value,
-  datasets: [
-    { label: 'Моя частка', data: months.value.map((month) => monthUtilityShare(month, store.data.settings.residents) / 100), backgroundColor: '#8b5cf6', borderRadius: 6 },
-    { label: 'Фактичні платежі', data: months.value.map((month) => monthActualPayments(month, store.data.settings.residents) / 100), backgroundColor: '#10b981', borderRadius: 6 },
-  ],
+  datasets: store.data.settings.residentList.map((resident, index) => ({
+    label: resident.name || `Мешканець ${index + 1}`,
+    data: months.value.map((record) => (
+      monthRentShare(record, store.data.settings.residents, resident.id, index) +
+      monthUtilityShare(record, store.data.settings.residents, resident.id, index)
+    ) / 100),
+    backgroundColor: residentColors[index % residentColors.length],
+    borderRadius: 6,
+  })),
 }))
+
+const residentBreakdown = computed(() =>
+  store.data.settings.residentList.map((resident, index) => {
+    const rent = months.value.reduce(
+      (sum, record) => sum + monthRentShare(record, store.data.settings.residents, resident.id, index),
+      0,
+    )
+    const utilities = months.value.reduce(
+      (sum, record) => sum + monthUtilityShare(record, store.data.settings.residents, resident.id, index),
+      0,
+    )
+    return { resident, rent, utilities, total: rent + utilities }
+  }),
+)
 
 const categoryChart = computed(() => {
   const totals = store.data.settings.categories.map((category) => {
-    const sum = months.value.reduce((total, month) =>
-      total + month.entries.filter((entry) => entry.categoryId === category.id).reduce((sumEntry, entry) => sumEntry + entryAmount(entry), 0),
+    const sum = months.value.reduce((total, record) =>
+      total + record.entries
+        .filter((entry) => entry.categoryId === category.id)
+        .reduce((sumEntry, entry) => sumEntry + entryAmount(entry), 0),
     0)
     return { category, sum }
   }).filter((item) => item.sum > 0)
@@ -64,8 +91,8 @@ const consumptionChart = computed(() => ({
   datasets: [
     {
       label: 'Газ',
-      data: months.value.map((month) => {
-        const entry = month.entries.find((item) => item.categoryId === 'gas')
+      data: months.value.map((record) => {
+        const entry = record.entries.find((item) => item.categoryId === 'gas')
         return entry?.previousReading !== null && entry?.currentReading != null
           ? Math.max(0, entry.currentReading - entry.previousReading!)
           : 0
@@ -75,8 +102,8 @@ const consumptionChart = computed(() => ({
     },
     {
       label: 'Електроенергія',
-      data: months.value.map((month) => {
-        const entry = month.entries.find((item) => item.categoryId === 'electricity')
+      data: months.value.map((record) => {
+        const entry = record.entries.find((item) => item.categoryId === 'electricity')
         return entry?.previousReading !== null && entry?.currentReading != null
           ? Math.max(0, entry.currentReading - entry.previousReading!)
           : 0
@@ -86,20 +113,47 @@ const consumptionChart = computed(() => ({
     },
   ],
 }))
+
+const choosePeriod = (period: string) => {
+  selectedPeriod.value = period
+  if (period !== 'all') store.setSelectedMonth(period)
+}
 </script>
 
 <template>
   <div class="page">
     <header class="page-header">
-      <div><p class="eyebrow">АНАЛІТИКА</p><h1>Статистика</h1></div>
-      <SelectButton v-model="period" :options="periodOptions" :option-label="(value) => `${value} міс.`" />
+      <div>
+        <p class="eyebrow">АНАЛІТИКА</p>
+        <h1>{{ isAllTime ? 'За весь час' : month ? monthLabel(month.month) : 'Статистика' }}</h1>
+      </div>
+      <PeriodPicker
+        :model-value="selectedPeriod"
+        :selected-month="store.selectedMonth"
+        :available-months="store.data.months.map((record) => record.month)"
+        :read-only="store.readOnly"
+        @update:model-value="choosePeriod"
+      />
     </header>
 
     <section class="stats-grid">
       <Card><template #title>Комунальні витрати будинку</template><template #content><div class="chart-wrap"><Bar :data="houseChart" :options="{ responsive: true, maintainAspectRatio: false }" /></div></template></Card>
-      <Card><template #title>Мої витрати та платежі</template><template #content><div class="chart-wrap"><Bar :data="personalChart" :options="{ responsive: true, maintainAspectRatio: false }" /></div></template></Card>
+      <Card><template #title>Витрати за мешканцями</template><template #content><div class="chart-wrap"><Bar :data="residentChart" :options="{ responsive: true, maintainAspectRatio: false }" /></div></template></Card>
       <Card><template #title>Витрати за категоріями</template><template #content><div class="chart-wrap"><Doughnut :data="categoryChart" :options="{ responsive: true, maintainAspectRatio: false }" /></div></template></Card>
       <Card><template #title>Споживання газу та електроенергії</template><template #content><div class="chart-wrap"><Bar :data="consumptionChart" :options="{ responsive: true, maintainAspectRatio: false }" /></div></template></Card>
+      <Card class="wide-card"><template #title>Витрати за мешканцями</template><template #content>
+        <div class="responsive-table">
+          <table>
+            <thead><tr><th>Мешканець</th><th>Оренда</th><th>Комуналка</th><th>Разом</th></tr></thead>
+            <tbody>
+              <tr v-for="({ resident, rent, utilities, total }, index) in residentBreakdown" :key="resident.id">
+                <td><strong>{{ resident.name || `Мешканець ${index + 1}` }}</strong></td>
+                <td>{{ uah(rent) }}</td><td>{{ uah(utilities) }}</td><td><strong>{{ uah(total) }}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template></Card>
     </section>
   </div>
 </template>

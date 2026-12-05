@@ -2,13 +2,14 @@
 import { computed, ref } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
+import DatePicker from 'primevue/datepicker'
 import InputNumber from 'primevue/inputnumber'
-import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
 import { useConfirm } from 'primevue/useconfirm'
 import { useHousingStore } from '../stores/housing'
 import type { UtilityEntry } from '../types'
 import { uah, centsToInput, inputToCents } from '../utils/money'
+import { datePickerValueToString, dateStringToDate } from '../utils/date'
 import { entryAmount, recalculateEntry } from '../services/calculations'
 
 const store = useHousingStore()
@@ -38,7 +39,7 @@ const consumption = (entry: UtilityEntry) =>
     : null
 
 const save = () => {
-  if (!month.value) return
+  if (store.readOnly || !month.value) return
   let value = { ...form.value }
   const category = store.data.settings.categories.find((item) => item.id === value.categoryId)
   if (category?.type === 'fixed') {
@@ -51,7 +52,7 @@ const save = () => {
 }
 
 const remove = (entry: UtilityEntry) => {
-  if (!month.value) return
+  if (store.readOnly || !month.value) return
   confirm.require({
     message: `Видалити запис «${categoryName(entry.categoryId)}»?`,
     header: 'Підтвердження видалення',
@@ -68,7 +69,7 @@ const remove = (entry: UtilityEntry) => {
     <div v-if="month">
         <div class="responsive-table">
           <table>
-            <thead><tr><th>Категорія</th><th>Показники</th><th>Споживання</th><th>Тариф</th><th>Сума</th><th>Дії</th></tr></thead>
+            <thead><tr><th>Категорія</th><th>Показники</th><th>Споживання</th><th>Тариф</th><th>Сума</th><th v-if="!store.readOnly">Дії</th></tr></thead>
             <tbody>
               <tr v-for="entry in month.entries" :key="entry.id">
                 <td><strong>{{ categoryName(entry.categoryId) }}</strong></td>
@@ -82,9 +83,9 @@ const remove = (entry: UtilityEntry) => {
                   <strong>{{ uah(entryAmount(entry)) }}</strong>
                   <span v-if="entry.manualAmountCents !== null" class="manual-badge">ручна</span>
                 </td>
-                <td class="table-actions">
-                  <Button icon="pi pi-pencil" rounded text @click="openEdit(entry)" :aria-label="`Редагувати ${categoryName(entry.categoryId)}`" />
-                  <Button icon="pi pi-trash" rounded text severity="danger" @click="remove(entry)" aria-label="Видалити" />
+                <td v-if="!store.readOnly" class="table-actions">
+                  <Button v-if="!store.readOnly" icon="pi pi-pencil" rounded text @click="openEdit(entry)" :aria-label="`Редагувати ${categoryName(entry.categoryId)}`" />
+                  <Button v-if="!store.readOnly" icon="pi pi-trash" rounded text severity="danger" @click="remove(entry)" aria-label="Видалити" />
                 </td>
               </tr>
             </tbody>
@@ -115,7 +116,15 @@ const remove = (entry: UtilityEntry) => {
         </label>
         <label>
           Дата оплати
-          <InputText v-model="form.date" type="date" fluid />
+          <DatePicker
+            :model-value="dateStringToDate(form.date)"
+            @update:model-value="form.date = datePickerValueToString($event)"
+            date-format="dd.mm.yy"
+            show-icon
+            icon-display="input"
+            :manual-input="false"
+            fluid
+          />
         </label>
         <label class="full">
           Коментар
