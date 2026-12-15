@@ -17,6 +17,26 @@ const cloud = useCloudStore()
 const toast = useToast()
 const email = ref('')
 const password = ref('')
+const syncingManual = ref(false)
+
+const formattedLastSync = computed(() => {
+  if (!cloud.lastSyncedAt) return ''
+  const date = new Date(cloud.lastSyncedAt)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+})
+
+const syncNow = async () => {
+  syncingManual.value = true
+  try {
+    await cloud.syncNow()
+    toast.add({ severity: 'success', summary: 'Синхронізовано', detail: 'Дані збережено у хмарі та оновлено.', life: 2500 })
+  } catch {
+    toast.add({ severity: 'error', summary: 'Помилка синхронізації', detail: cloud.errorMessage, life: 5000 })
+  } finally {
+    syncingManual.value = false
+  }
+}
 
 const signIn = async () => {
   try {
@@ -90,11 +110,32 @@ const copyShareLink = async () => {
           <strong>{{ cloud.session.user.email }}</strong>
           <p class="section-hint cloud-status">
             Синхронізація:
-            {{ cloud.syncStatus === 'syncing' ? 'зберігаю…' : cloud.syncStatus === 'synced' ? 'дані в хмарі актуальні' : cloud.syncStatus === 'error' ? 'помилка' : 'очікування' }}
+            {{
+              cloud.syncStatus === 'syncing'
+                ? 'зберігаю…'
+                : cloud.syncStatus === 'synced'
+                  ? formattedLastSync
+                    ? `дані в хмарі актуальні (${formattedLastSync})`
+                    : 'дані в хмарі актуальні'
+                  : cloud.syncStatus === 'error'
+                    ? 'помилка збереження'
+                    : 'очікування'
+            }}
           </p>
           <p v-if="cloud.errorMessage" class="cloud-error">{{ cloud.errorMessage }}</p>
         </div>
-        <Button label="Вийти" icon="pi pi-sign-out" severity="secondary" text @click="signOut" />
+        <div class="cloud-owner-actions">
+          <Button
+            label="Синхронізувати"
+            icon="pi pi-refresh"
+            severity="secondary"
+            outlined
+            size="small"
+            :loading="syncingManual || cloud.syncStatus === 'syncing'"
+            @click="syncNow"
+          />
+          <Button label="Вийти" icon="pi pi-sign-out" severity="secondary" text size="small" @click="signOut" />
+        </div>
       </div>
 
       <div class="cloud-share">

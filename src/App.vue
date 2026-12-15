@@ -3,6 +3,7 @@ import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useHousingStore } from './stores/housing'
 import { useCloudStore } from './stores/cloud'
 import { router } from './router'
+import Button from 'primevue/button'
 import Card from 'primevue/card'
 import ConfirmDialog from 'primevue/confirmdialog'
 import Toast from 'primevue/toast'
@@ -15,6 +16,19 @@ const initialized = ref(false)
 const startupMessage = ref('')
 const shareError = ref('')
 const accountDialogOpen = ref(false)
+const theme = ref<'light' | 'dark'>(
+  localStorage.getItem('komunalka-theme') === 'dark' ? 'dark' : 'light',
+)
+
+const applyTheme = (nextTheme: 'light' | 'dark') => {
+  theme.value = nextTheme
+  document.documentElement.classList.toggle('dark', nextTheme === 'dark')
+  try {
+    localStorage.setItem('komunalka-theme', nextTheme)
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 onMounted(async () => {
   await router.isReady()
@@ -36,7 +50,11 @@ onMounted(async () => {
         : 'Хмарна синхронізація недоступна. Дані залишилися локально.'
     }
   }
-  document.documentElement.classList.toggle('dark', store.data.settings.theme === 'dark')
+  const savedTheme = localStorage.getItem('komunalka-theme')
+  const initialTheme = savedTheme === 'dark' || savedTheme === 'light'
+    ? savedTheme
+    : store.data.settings.theme
+  applyTheme(initialTheme)
   initialized.value = true
 })
 
@@ -54,10 +72,15 @@ watch(
 )
 
 const toggleTheme = () => {
-  if (store.readOnly) return
-  store.data.settings.theme =
-    store.data.settings.theme === 'dark' ? 'light' : 'dark'
-  document.documentElement.classList.toggle('dark', store.data.settings.theme === 'dark')
+  const nextTheme = theme.value === 'dark' ? 'light' : 'dark'
+  applyTheme(nextTheme)
+  if (!store.readOnly) {
+    store.data.settings.theme = nextTheme
+  }
+}
+
+const retrySync = () => {
+  void cloud.syncNow().catch(() => {})
 }
 </script>
 
@@ -78,11 +101,24 @@ const toggleTheme = () => {
           title="Обліковий запис"
           @click="accountDialogOpen = true"
         >
-          <i class="pi pi-user"></i><span>Акаунт</span>
+          <i class="pi pi-user"></i>
+          <span>Акаунт</span>
+          <span
+            v-if="cloud.mode === 'owner'"
+            class="sync-dot"
+            :class="`sync-dot--${cloud.syncStatus}`"
+            :title="cloud.syncStatus === 'synced' ? 'Синхронізовано з хмарою' : cloud.syncStatus === 'syncing' ? 'Збереження у хмару…' : cloud.syncStatus === 'error' ? 'Помилка синхронізації' : 'Очікування'"
+          ></span>
         </button>
       </nav>
-      <button v-if="!store.readOnly" class="theme-button" type="button" @click="toggleTheme">
-        <i :class="store.data.settings.theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"></i>
+      <button
+        class="theme-button"
+        type="button"
+        aria-label="Перемкнути тему"
+        title="Перемкнути тему"
+        @click="toggleTheme"
+      >
+        <i :class="theme === 'dark' ? 'pi pi-sun' : 'pi pi-moon'"></i>
       </button>
     </aside>
     <main class="main-content">
@@ -92,6 +128,12 @@ const toggleTheme = () => {
       </template></Card>
       <template v-else>
         <div v-if="startupMessage" class="startup-message">{{ startupMessage }}</div>
+        <div v-if="cloud.mode === 'owner' && cloud.syncStatus === 'error'" class="readonly-banner sync-banner sync-banner--error">
+          <div>
+            Не вдалося зберегти дані у хмару: {{ cloud.errorMessage || 'перевірте інтернет-з’єднання.' }}
+          </div>
+          <Button label="Повторити" icon="pi pi-refresh" size="small" severity="danger" outlined @click="retrySync" />
+        </div>
         <div v-if="cloud.mode === 'read-only'" class="readonly-banner">
           Спільний доступ — лише перегляд. Дані оновлюються автоматично.
           <span v-if="cloud.errorMessage">{{ cloud.errorMessage }}</span>

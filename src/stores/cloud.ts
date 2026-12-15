@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import type { Session } from '@supabase/supabase-js'
 import type { AppData } from '../types'
 import { validateAppData } from '../services/backup'
@@ -11,6 +11,23 @@ type CloudMode = 'local' | 'owner' | 'read-only'
 type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
 
 const tokenStorageKey = (userId: string): string => `komunalka-share-token:${userId}`
+const pendingSyncKey = (userId: string): string => `komunalka-pending-sync:${userId}`
+
+const extractErrorMessage = (error: unknown): string => {
+  if (error instanceof Error && error.message) return error.message
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof (error as { message?: unknown }).message === 'string' &&
+    (error as { message: string }).message.trim()
+  ) {
+    return (error as { message: string }).message
+  }
+  return 'Сталася невідома помилка.'
+}
+
+const cloneAppData = (data: AppData): AppData => JSON.parse(JSON.stringify(data)) as AppData
 
 export const useCloudStore = defineStore('cloud', () => {
   const configured = ref(supabaseConfigured)
@@ -21,6 +38,8 @@ export const useCloudStore = defineStore('cloud', () => {
   const shareUrl = ref('')
   const activeToken = ref('')
   const busy = ref(false)
+  const lastSyncedAt = ref<string | null>(null)
+  const hasPendingChanges = ref(false)
 
   let housing: HousingStore | null = null
   let stopDataWatch: (() => void) | null = null
@@ -28,32 +47,179 @@ export const useCloudStore = defineStore('cloud', () => {
   let sharedRefresh: ReturnType<typeof setInterval> | null = null
   let authSubscription: { unsubscribe: () => void } | null = null
   let syncingRemoteData = false
+  let savingInFlight = false
+  let saveQueued = false
+  let remoteUpdatedAt = ''
+  let lastPullAt = 0
+
+  const setPendingSync = (userId: string, pending: boolean) => {
+    hasPendingChanges.value = pending
+    try {
+      if (pending) localStorage.setItem(pendingSyncKey(userId), new Date().toISOString())
+      else localStorage.removeItem(pendingSyncKey(userId))
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+
+  const readPendingSync = (userId: string): boolean => {
+    try {
+      return Boolean(localStorage.getItem(pendingSyncKey(userId)))
+    } catch {
+      return false
+    }
+  }
 
   const clearSyncWatch = () => {
     stopDataWatch?.()
     stopDataWatch = null
     if (syncTimeout) clearTimeout(syncTimeout)
     syncTimeout = null
-    window.removeEventListener('online', syncOnReconnect)
+    window.removeEventListener('online', handleOnline)
+    window.removeEventListener('focus', handleFocus)
+    window.removeEventListener('pagehide', handlePageHide)
+    window.removeEventListener('beforeunload', handleBeforeUnload)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
   }
 
   const setError = (error: unknown) => {
-    errorMessage.value = error instanceof Error ? error.message : 'Сталася невідома помилка.'
+    errorMessage.value = extractErrorMessage(error)
     syncStatus.value = 'error'
   }
 
   const saveOwnerData = async (data: AppData, ownerId: string) => {
     if (!supabase) throw new Error('Supabase не налаштовано.')
+    const updatedAt = new Date().toISOString()
     syncStatus.value = 'syncing'
     const { error } = await supabase
       .from('households')
       .upsert(
-        { owner_id: ownerId, data, updated_at: new Date().toISOString() },
+        { owner_id: ownerId, data, updated_at: updatedAt },
         { onConflict: 'owner_id' },
       )
     if (error) throw error
+    remoteUpdatedAt = updatedAt
+    lastSyncedAt.value = updatedAt
+    errorMessage.value = ''
+  }
+
+  const flushPendingSave = async (): Promise<void> => {
+    if (syncTimeout) {
+      clearTimeout(syncTimeout)
+      syncTimeout = null
+    }
+    if (mode.value !== 'owner' || !session.value || !housing) return
+    if (savingInFlight) {
+      saveQueued = true
+      return
+    }
+    const ownerId = session.value.user.id
+    savingInFlight = true
+    saveQueued = false
+    try {
+      await saveOwnerData(cloneAppData(housing.data), ownerId)
+      if (!saveQueued) {
+        setPendingSync(ownerId, false)
+        syncStatus.value = 'synced'
+      }
+    } catch (error) {
+      setPendingSync(ownerId, true)
+      setError(error)
+      throw error
+    } finally {
+      savingInFlight = false
+      if (saveQueued && mode.value === 'owner' && session.value) {
+        saveQueued = false
+        void flushPendingSave().catch(() => {})
+      }
+    }
+  }
+
+  const scheduleSave = () => {
+    if (mode.value !== 'owner' || !session.value) return
+    setPendingSync(session.value.user.id, true)
+    syncStatus.value = 'syncing'
+    if (syncTimeout) clearTimeout(syncTimeout)
+    syncTimeout = setTimeout(() => {
+      syncTimeout = null
+      void flushPendingSave().catch(() => {})
+    }, 400)
+  }
+
+  const refreshOwnerData = async (force = false): Promise<void> => {
+    if (!supabase || !housing || !session.value || mode.value !== 'owner') return
+    if (savingInFlight || syncTimeout || hasPendingChanges.value) {
+      await flushPendingSave()
+      return
+    }
+    const now = Date.now()
+    if (!force && now - lastPullAt < 3000) return
+    lastPullAt = now
+    const { data: row, error } = await supabase
+      .from('households')
+      .select('data, updated_at')
+      .eq('owner_id', session.value.user.id)
+      .maybeSingle()
+    if (error) throw error
+    if (!row) return
+    if (row.updated_at && row.updated_at === remoteUpdatedAt && !force) return
+    if (!validateAppData(row.data)) {
+      throw new Error('Дані у хмарному сховищі мають неочікуваний формат.')
+    }
+    syncingRemoteData = true
+    housing.replaceData(row.data)
+    await nextTick()
+    syncingRemoteData = false
+    remoteUpdatedAt = row.updated_at ?? remoteUpdatedAt
+    lastSyncedAt.value = row.updated_at ?? new Date().toISOString()
     syncStatus.value = 'synced'
     errorMessage.value = ''
+  }
+
+  const handleOnline = () => {
+    if (mode.value !== 'owner' || !session.value) return
+    if (hasPendingChanges.value || syncTimeout || syncStatus.value === 'error') {
+      void flushPendingSave().catch(() => {})
+    } else {
+      void refreshOwnerData(true).catch(setError)
+    }
+  }
+
+  const handleFocus = () => {
+    if (mode.value !== 'owner' || !session.value) return
+    if (hasPendingChanges.value || syncTimeout) {
+      void flushPendingSave().catch(() => {})
+    } else {
+      void refreshOwnerData(false).catch(setError)
+    }
+  }
+
+  const handleVisibilityChange = () => {
+    if (mode.value !== 'owner' || !session.value) return
+    if (document.visibilityState === 'hidden') {
+      if (syncTimeout || hasPendingChanges.value) {
+        void flushPendingSave().catch(() => {})
+      }
+    } else if (document.visibilityState === 'visible') {
+      if (hasPendingChanges.value || syncTimeout) {
+        void flushPendingSave().catch(() => {})
+      } else {
+        void refreshOwnerData(false).catch(setError)
+      }
+    }
+  }
+
+  const handlePageHide = () => {
+    if (mode.value === 'owner' && session.value && (syncTimeout || hasPendingChanges.value)) {
+      void flushPendingSave().catch(() => {})
+    }
+  }
+
+  const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+    if (mode.value === 'owner' && (syncTimeout || savingInFlight || hasPendingChanges.value)) {
+      void flushPendingSave().catch(() => {})
+      event.preventDefault()
+    }
   }
 
   const loadOwnerData = async (currentSession: Session) => {
@@ -61,32 +227,39 @@ export const useCloudStore = defineStore('cloud', () => {
     busy.value = true
     clearSyncWatch()
     try {
+      const ownerId = currentSession.user.id
       const { data: row, error } = await supabase
         .from('households')
-        .select('data, share_token_hash')
-        .eq('owner_id', currentSession.user.id)
+        .select('data, share_token_hash, updated_at')
+        .eq('owner_id', ownerId)
         .maybeSingle()
       if (error) throw error
-      if (row) {
+
+      const localHasUnsyncedChanges = readPendingSync(ownerId)
+      if (localHasUnsyncedChanges || !row) {
+        await saveOwnerData(cloneAppData(housing.data), ownerId)
+        setPendingSync(ownerId, false)
+      } else {
         if (!validateAppData(row.data)) {
           throw new Error('Дані у хмарному сховищі мають неочікуваний формат.')
         }
         syncingRemoteData = true
         housing.replaceData(row.data)
-        await Promise.resolve()
+        await nextTick()
         syncingRemoteData = false
-      } else {
-        await saveOwnerData(housing.data, currentSession.user.id)
+        remoteUpdatedAt = row.updated_at ?? ''
+        lastSyncedAt.value = row.updated_at ?? new Date().toISOString()
+        setPendingSync(ownerId, false)
       }
 
       mode.value = 'owner'
       syncStatus.value = 'synced'
       errorMessage.value = ''
-      let storedToken = localStorage.getItem(tokenStorageKey(currentSession.user.id)) ?? ''
+      let storedToken = localStorage.getItem(tokenStorageKey(ownerId)) ?? ''
       if (storedToken) {
         const storedHash = await hashShareToken(storedToken)
         if (!row?.share_token_hash || storedHash !== row.share_token_hash) {
-          localStorage.removeItem(tokenStorageKey(currentSession.user.id))
+          localStorage.removeItem(tokenStorageKey(ownerId))
           storedToken = ''
         }
       }
@@ -98,20 +271,16 @@ export const useCloudStore = defineStore('cloud', () => {
         () => housing?.data,
         (data) => {
           if (!data || syncingRemoteData || mode.value !== 'owner') return
-          if (syncTimeout) clearTimeout(syncTimeout)
-          syncTimeout = setTimeout(() => {
-            if (housing && session.value) {
-              void saveOwnerData(
-                JSON.parse(JSON.stringify(data)) as AppData,
-                session.value.user.id,
-              ).catch(setError)
-            }
-          }, 600)
+          scheduleSave()
         },
         { deep: true },
       )
-      window.addEventListener('online', syncOnReconnect)
-      if (session.value?.user.id === currentSession.user.id) {
+      window.addEventListener('online', handleOnline)
+      window.addEventListener('focus', handleFocus)
+      window.addEventListener('pagehide', handlePageHide)
+      window.addEventListener('beforeunload', handleBeforeUnload)
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+      if (session.value?.user.id === ownerId) {
         housing.setReadOnly(false)
       }
     } finally {
@@ -119,12 +288,17 @@ export const useCloudStore = defineStore('cloud', () => {
     }
   }
 
-  const syncOnReconnect = () => {
-    if (mode.value === 'owner' && session.value && housing) {
-      void saveOwnerData(
-        JSON.parse(JSON.stringify(housing.data)) as AppData,
-        session.value.user.id,
-      ).catch(setError)
+  const syncNow = async () => {
+    if (mode.value !== 'owner' || !session.value) return
+    try {
+      if (hasPendingChanges.value || syncTimeout || syncStatus.value === 'error') {
+        await flushPendingSave()
+      } else {
+        await refreshOwnerData(true)
+      }
+    } catch (error) {
+      setError(error)
+      throw error
     }
   }
 
@@ -145,7 +319,7 @@ export const useCloudStore = defineStore('cloud', () => {
     syncingRemoteData = true
     housing.replaceData(data)
     housing.setReadOnly(true)
-    await Promise.resolve()
+    await nextTick()
     syncingRemoteData = false
     syncStatus.value = 'synced'
     errorMessage.value = ''
@@ -173,11 +347,12 @@ export const useCloudStore = defineStore('cloud', () => {
 
   const initialize = async (housingStore: HousingStore) => {
     housing = housingStore
-    housing.setReadOnly(true)
     if (!supabase) {
       mode.value = 'local'
+      housing.setReadOnly(false)
       return
     }
+    housing.setReadOnly(true)
     const { data, error } = await supabase.auth.getSession()
     if (error) throw error
     session.value = data.session
@@ -193,7 +368,11 @@ export const useCloudStore = defineStore('cloud', () => {
         syncStatus.value = 'idle'
         shareUrl.value = ''
         activeToken.value = ''
+        lastSyncedAt.value = null
+        hasPendingChanges.value = false
         housing?.setReadOnly(true)
+      } else if (event === 'SIGNED_IN' && mode.value !== 'owner' && !busy.value) {
+        void loadOwnerData(nextSession).catch(setError)
       }
     })
     authSubscription = authState.subscription
@@ -236,6 +415,9 @@ export const useCloudStore = defineStore('cloud', () => {
 
   const signOut = async () => {
     if (!supabase) return
+    if (mode.value === 'owner' && session.value && (hasPendingChanges.value || syncTimeout)) {
+      await flushPendingSave().catch(() => {})
+    }
     const { error } = await supabase.auth.signOut()
     if (error) {
       setError(error)
@@ -248,6 +430,8 @@ export const useCloudStore = defineStore('cloud', () => {
     syncStatus.value = 'idle'
     shareUrl.value = ''
     activeToken.value = ''
+    lastSyncedAt.value = null
+    hasPendingChanges.value = false
     housing?.setReadOnly(true)
   }
 
@@ -302,8 +486,11 @@ export const useCloudStore = defineStore('cloud', () => {
     shareUrl,
     activeToken,
     busy,
+    lastSyncedAt,
+    hasPendingChanges,
     initialize,
     openSharedView,
+    syncNow,
     signIn,
     signUp,
     signOut,

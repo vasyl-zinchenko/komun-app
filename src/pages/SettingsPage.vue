@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import Card from 'primevue/card'
 import DatePicker from 'primevue/datepicker'
 import InputNumber from 'primevue/inputnumber'
@@ -27,18 +27,13 @@ const categoryForm = ref<UtilityCategory>({
 const selected = computed(() => store.selected)
 const monthDialog = ref(false)
 const newMonth = ref('')
-const selectedDate = ref(`${store.selectedMonth}-01`)
+const selectedMonthDate = computed(() => dateStringToDate(`${store.selectedMonth}-01`))
 
-watch(() => store.selectedMonth, (month) => {
-  if (selectedDate.value.slice(0, 7) !== month) selectedDate.value = `${month}-01`
-})
-
-const selectDate = (value: Date | Array<Date | null> | null | undefined) => {
+const selectMonth = (value: Date | Array<Date | null> | null | undefined) => {
   const date = datePickerValueToString(value)
   if (!date) return
   const month = date.slice(0, 7)
   if (store.readOnly && !store.data.months.some((record) => record.month === month)) return
-  selectedDate.value = date
   store.setSelectedMonth(month)
 }
 
@@ -151,17 +146,18 @@ const confirmRemoveResident = (residentId: string, name: string) => {
 <template>
   <div class="page">
     <header class="page-header">
-      <div><p class="eyebrow">МІСЯЧНІ ДАНІ</p><h1>Облік за місяць</h1></div>
+      <div><p class="eyebrow">МІСЯЧНІ ДАНІ</p><h1>Облік за {{ monthLabel(store.selectedMonth) }}</h1></div>
       <div class="header-actions">
         <Button v-if="!store.readOnly" icon="pi pi-calendar-plus" rounded severity="secondary" aria-label="Додати попередній місяць" @click="openMonthDialog" />
         <DatePicker
-          :model-value="dateStringToDate(selectedDate)"
-          @update:model-value="selectDate"
-          date-format="dd.mm.yy"
+          :model-value="selectedMonthDate"
+          @update:model-value="selectMonth"
+          view="month"
+          date-format="MM yy"
           show-icon
           icon-display="input"
           :manual-input="false"
-          aria-label="Обрати дату"
+          aria-label="Обрати місяць"
           class="month-select"
         />
         <Button v-if="!store.readOnly" icon="pi pi-plus" rounded aria-label="Створити наступний місяць" @click="addNextMonth" />

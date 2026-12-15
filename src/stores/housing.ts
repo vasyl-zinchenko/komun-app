@@ -86,7 +86,15 @@ export const useHousingStore = defineStore('housing', () => {
     ready.value = true
   }
 
-  watch(data, (value) => void saveAppData(JSON.parse(JSON.stringify(toRaw(value)))), { deep: true })
+  watch(
+    data,
+    (value) => {
+      void saveAppData(JSON.parse(JSON.stringify(toRaw(value)))).catch((error) => {
+        console.error('Failed to save local data:', error)
+      })
+    },
+    { deep: true },
+  )
 
   const ensureMonth = (month: string): MonthRecord => {
     let monthRecord = data.value.months.find((item) => item.month === month)
