@@ -84,6 +84,7 @@ th { text-align: left; color: var(--muted); font-size: 12px; padding: 12px 14px;
 td { padding: 15px 14px; border-bottom: 1px solid var(--border); color: var(--text); font-size: 14px; }
 tbody tr:last-child td { border-bottom: none; }
 .table-actions { white-space: nowrap; text-align: right; }
+.share-total { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 .manual-badge { margin-left: 8px; color: #d97706; background: #fffbeb; border-radius: 10px; padding: 3px 7px; font-size: 11px; }
 .card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
